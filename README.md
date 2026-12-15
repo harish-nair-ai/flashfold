@@ -8,7 +8,7 @@ flashfold is inspired by [foldback](https://github.com/parratt-labs/foldback) by
 pip install git+https://github.com/harish-nair-ai/flashfold
 ```
 
-No dependencies. Python 3.9 or newer.
+No dependencies. Python 3.10 or newer.
 
 ## Why not ask an LLM to compact?
 
@@ -95,7 +95,7 @@ agent = Agent(name="coder", instructions="...", tools=[*tools, ff.recall])
 result = await ff.run(agent, items, session=session)    # or ff.run_sync(...)
 ```
 
-Both adapters fold what each model call is sent, add the `recall` tool, and leave your stored messages untouched. Install with `pip install "flashfold[langchain]"` or `"flashfold[openai-agents]"` (Python 3.10+).
+Both adapters fold what each model call is sent, add the `recall` tool, and leave your stored messages untouched. Install with `pip install "flashfold[langchain]"` or `"flashfold[openai-agents]"`.
 
 ### Keep archives in SQLite
 
