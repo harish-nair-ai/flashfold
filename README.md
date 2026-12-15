@@ -1,81 +1,242 @@
-# flashfold
+<p align="center">
+  <img src="https://raw.githubusercontent.com/harish-nair-ai/flashfold/main/docs/assets/logo.svg" alt="flashfold" width="390">
+</p>
 
-**Compact AI agent chat histories in milliseconds, by rule, with no model call. And keep more of what the agent needs next.**
+<p align="center">
+  <b>Compact long AI agent conversations in milliseconds, without calling a model.</b><br>
+  Keeps more of what your agent needs next than the model's own summary does. Loses nothing.
+</p>
 
-flashfold is inspired by [foldback](https://github.com/parratt-labs/foldback) by parratt-labs, and starts from a faithful Python port of it: with `profile="foldback"` it writes byte for byte what foldback v0.3.1 writes, checked against the original on thousands of cases. On top of that, flashfold learns which names a session goes on to need, and on held-out real coding sessions it keeps **79.8%** of them where foldback keeps 50.6% and the model's own summary keeps 34.4%. Full credit for the approach goes to foldback; see [What flashfold adds](#what-flashfold-adds).
+<p align="center">
+  <a href="https://github.com/harish-nair-ai/flashfold/actions/workflows/test.yml"><img src="https://github.com/harish-nair-ai/flashfold/actions/workflows/test.yml/badge.svg" alt="tests"></a>
+  <img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue" alt="python 3.10 to 3.13">
+  <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
+  <img src="https://img.shields.io/badge/typed-yes-blue" alt="typed">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#integrations">Integrations</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="docs/api.md">API reference</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+---
+
+When an agent's conversation outgrows the model's context window, most frameworks ask the model to summarize it. That takes about a minute, costs a full pass over the context, and drops the file paths and function names the agent needs a few steps later.
+
+**flashfold does the same job with plain code.** The latest messages stay word for word, everything older becomes a compact digest, and nothing is thrown away: the agent can read any of it back with a `recall` tool.
+
+|  | flashfold | Model's own summary |
+|---|:---:|:---:|
+| Time to compact | **76 ms** | 68.6 s |
+| Names the agent needed later, still in context | **79.8%** | 34.4% |
+| Cost | **free** | a model call over the whole chat |
+| Same input gives the same output | **yes** | no |
+| Can read back what was cut | **yes** | no |
+
+<sub>Median over 135 real Claude Code compactions held out from tuning. See <a href="#benchmarks">Benchmarks</a>.</sub>
+
+> flashfold is inspired by [foldback](https://github.com/parratt-labs/foldback) by parratt-labs and builds on its design. See [Acknowledgements](#acknowledgements).
+
+## Table of contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Usage](#usage)
+- [Integrations](#integrations)
+- [Command line](#command-line)
+- [Configuration](#configuration)
+- [How it works](#how-it-works)
+- [Benchmarks](#benchmarks)
+- [Comparison](#comparison)
+- [FAQ](#faq)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [Acknowledgements](#acknowledgements)
+- [License](#license)
+
+## Features
+
+- ⚡ **Fast.** About 76 ms for a full compaction, and about 1 ms per turn between folds.
+- 🎯 **Keeps what matters.** A ranking fitted on real sessions keeps the paths, file names and code names the agent goes on to use.
+- 🔁 **Lossless.** Every folded message stays in an archive the model can search and read back.
+- 💾 **Prompt cache friendly.** It folds at fixed points, so the start of each request stays the same between folds.
+- 🧩 **Works with what you have.** Anthropic, OpenAI Chat Completions and OpenAI Responses messages, Claude Code transcripts, LangChain 1.x and the OpenAI Agents SDK.
+- 🗄️ **Built-in store.** Save archives to SQLite and search across every session.
+- 🖥️ **Command line tool** for compacting, recalling and searching.
+- 📦 **Zero dependencies**, fully typed, Python 3.10 to 3.13.
+- 🔬 **Verified.** Its foldback profile matches foldback v0.3.1 output exactly on thousands of cases.
+
+## Installation
 
 ```bash
 pip install git+https://github.com/harish-nair-ai/flashfold
 ```
 
-No dependencies. Python 3.10 or newer.
+With extras:
 
-## Why not ask an LLM to compact?
+```bash
+pip install "flashfold[langchain] @ git+https://github.com/harish-nair-ai/flashfold"       # LangChain 1.x
+pip install "flashfold[openai-agents] @ git+https://github.com/harish-nair-ai/flashfold"   # OpenAI Agents SDK
+pip install "flashfold[tiktoken] @ git+https://github.com/harish-nair-ai/flashfold"        # exact token counts
+```
 
-When an agent's context fills up, the usual fix is to send the whole conversation to a model and wait for a summary. In the Claude Code sessions below that took a median of **68.6 seconds**, cost a full pass over the context, could give a different summary each time, and still lost most of the file paths and function names the agent needed a few steps later.
+## Quickstart
 
-flashfold does the same job with plain code: **76 ms**, the same output every time, and nothing is thrown away. Everything it folds stays in an archive the model can read back with a `recall` tool.
-
-## Results
-
-Held-out sessions only: the weights were tuned on a separate dev split, and the test split was scored once at the end.
-
-**What the agent needed next.** For each compaction, the items are the file paths, file names, code names and URLs that the agent used *after* the compaction, that appeared *before* it, and that it never re-read in between. A compacted context "keeps" an item if the item is in it.
-
-| Held-out test | flashfold | foldback | Model's own summary | Last-N tokens |
-|---|---|---|---|---|
-| 135 real Claude Code compactions (247 items) | **79.8%** | 50.6% | 34.4% | 25.5% |
-| 1,174 cut points in long sessions (17,135 items) | **91.4%** | 71.5% | n/a | 58.3% |
-| Out-of-domain sessions (math research agent, 278 items) | **74.8%** | 52.2% | n/a | 45.0% |
-| Specific words of the model's summary kept | **33.0%** | 29.7% | 100% | 21.5% |
-| Median time per compaction | 76 ms | 66 ms | 68.6 s | 2 ms |
-
-Every version gets the same size: the size of the model's summary plus the messages it kept (or 2.6% of the history at cut points, the median share in the recorded compactions).
-
-By kind, on the recorded compactions flashfold keeps 84% of file names (foldback 60%), 83% of code names (61%) and 72% of paths (29%).
-
-**What is not better.**
-- URLs: flashfold keeps 23.5% of the few URLs at cut points (17 items) against foldback's 29.4%. Too few to tune on.
-- Speed: flashfold is about 15% slower than the foldback profile, because it also reads tool results for names.
-- The data is narrow: 148 of the 150 recorded sessions are one team's agent experiments on small coding katas. The out-of-domain row is the check on that, and it holds up, but more varied public sessions would make these numbers stronger.
-- These numbers measure what the context *contains*, not whether a model answers better from it. foldback's own live test (DeepSeek and Grok answering questions) found its digest beat a model summary; `bench/live.py` runs that test for flashfold with your own API key. It has not been run for this release.
-
-## Use it
-
-### In your own agent loop
+Call `fold` before every model call, with your full history:
 
 ```python
 from flashfold import fold
 
-# before every model call, with the whole history
-r = fold(history, window=200_000)
-send(r.messages)          # keep appending to `history`, never to r.messages
+result = fold(history, window=200_000)   # window = your model's context size, in tokens
+
+response = client.messages.create(model=MODEL, max_tokens=4096, messages=result.messages)
 ```
 
-Nothing changes until the chat fills 70% of the window. Then the older part is folded into a digest and the request drops to about 40% of the window. Between fold points every request starts exactly like the one before, so the provider's prompt cache keeps hitting. Before the newest user message, `fold` adds a short brief: the old lines that message is about, quoted word for word.
+That's the whole change. Until the history reaches 70% of the window, `result.messages` is your history unchanged. After that, older messages are folded into a digest and the request drops to about 40% of the window.
 
-`history` is the list you already send: Anthropic, OpenAI Chat Completions or OpenAI Responses messages.
+Keep appending to your own `history`, never to `result.messages`. flashfold rebuilds from the full history each time and caches its work, so this stays fast.
 
-### Compact by hand
+**Try it without an API key:** [`examples/quickstart.py`](examples/quickstart.py) folds a made-up 160,000 token coding session for a 32k model.
+
+```text
+302 messages in, 16 out, about 11,557 tokens
+```
+
+## Usage
+
+### Fold inside your agent loop
+
+`fold` returns a `FoldResult`:
+
+| Field | What it holds |
+|---|---|
+| `messages` | what to send the model |
+| `compacted` | `True` if this call folded anything |
+| `tokens` | estimated size of `messages` |
+| `archive` | every original message, for `recall` |
+| `sources` | for each output message, the index of the history message it came from (`-1` for the digest) |
+
+### Let the model read back what was folded
+
+Add the `recall` tool and answer its calls from the archive:
 
 ```python
-from flashfold import compact, recall, rebrief
+from flashfold import fold, recall, recall_tool
 
-r = compact(history, budget=8000)
-r.messages                 # system messages, the digest, then the recent messages word for word
-r.stats.output_tokens
+tools = [*my_tools, recall_tool("anthropic")]   # or "openai", "responses"
 
-# anything folded away can be read back
-recall(r.archive, {"query": "rate limit"})
-recall(r.archive, {"ref": "m340"})
-
-# compact again later: pass the archive, and it rebuilds from the originals
-r2 = compact(r.messages + new_messages, budget=8000, archive=r.archive)
+result = fold(history, window=200_000)
+...
+if call.name == "recall":
+    output = recall(result.archive, call.input)  # {"query": "rate limit"} or {"ref": "m340"}
 ```
 
-Give the model the `recall` tool (`flashfold.recall_tool("anthropic")`, or `"openai"`, `"responses"`) and answer its calls with `recall(archive, call_input)`.
+The digest cites its sources as refs like `[m340]`, so the model knows exactly what to ask for.
 
-### LangChain (1.x)
+### Compact once, by hand
+
+```python
+from flashfold import compact
+
+result = compact(history, budget=8_000)   # budget in tokens
+
+result.messages   # system messages, the digest, then the latest messages word for word
+result.digest     # the digest text
+result.stats      # sizes before and after
+
+# compacting again later: pass the archive, so it rebuilds from the originals
+again = compact(result.messages + new_messages, budget=8_000, archive=result.archive)
+```
+
+Save an archive with `save_archive(archive, gzip=True)` and load it with `load_archive(data)`.
+
+### Store archives in SQLite
+
+```python
+from flashfold import Store
+
+with Store("runs.db") as store:
+    store.save("session-42", result.archive)   # writes only the new messages
+    store.recall("session-42", {"query": "migration"})
+    store.search("ECONNRESET")                  # full-text search across every session
+    store.sessions()                            # what's stored
+```
+
+Safe to share between threads, and it survives restarts.
+
+### Read Claude Code transcripts
+
+```python
+from flashfold import compact, read_claude_code
+
+history = read_claude_code("~/.claude/projects/my-project/<session>.jsonl")
+print(compact(history, budget=8_000).digest)
+```
+
+## Integrations
+
+<details open>
+<summary><b>Anthropic SDK</b></summary>
+
+```python
+import anthropic
+from flashfold import fold, recall, recall_tool
+
+client = anthropic.Anthropic()
+tools = [*my_tools, recall_tool("anthropic")]
+history = [{"role": "user", "content": task}]
+
+while True:
+    folded = fold(history, window=200_000)
+    reply = client.messages.create(model=MODEL, max_tokens=4096, tools=tools, messages=folded.messages)
+    history.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in reply.content]})
+    if reply.stop_reason != "tool_use":
+        break
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": b.id,
+         "content": recall(folded.archive, b.input) if b.name == "recall" else run_tool(b)}
+        for b in reply.content if b.type == "tool_use"
+    ]})
+```
+
+Full runnable version: [`examples/anthropic_agent.py`](examples/anthropic_agent.py).
+</details>
+
+<details>
+<summary><b>OpenAI SDK (Chat Completions)</b></summary>
+
+```python
+import json
+from openai import OpenAI
+from flashfold import fold, recall, recall_tool
+
+client = OpenAI()
+tools = [*my_tools, recall_tool("openai")]
+history = [{"role": "user", "content": task}]
+
+while True:
+    folded = fold(history, window=128_000)
+    msg = client.chat.completions.create(model=MODEL, tools=tools, messages=folded.messages).choices[0].message
+    history.append(msg.model_dump(exclude_none=True))
+    if not msg.tool_calls:
+        break
+    for call in msg.tool_calls:
+        args = json.loads(call.function.arguments)
+        out = recall(folded.archive, args) if call.function.name == "recall" else run_tool(call)
+        history.append({"role": "tool", "tool_call_id": call.id, "content": out})
+```
+
+Full runnable version: [`examples/openai_agent.py`](examples/openai_agent.py).
+</details>
+
+<details>
+<summary><b>LangChain 1.x</b></summary>
 
 ```python
 from langchain.agents import create_agent
@@ -84,7 +245,11 @@ from flashfold.langchain import FoldMiddleware
 agent = create_agent(model, tools=tools, middleware=[FoldMiddleware(window=200_000)])
 ```
 
-### OpenAI Agents SDK
+The middleware folds what each model call is sent and adds the `recall` tool. The agent's state, and whatever your checkpointer saves, keep every message. Example: [`examples/langchain_agent.py`](examples/langchain_agent.py).
+</details>
+
+<details>
+<summary><b>OpenAI Agents SDK</b></summary>
 
 ```python
 from agents import Agent
@@ -92,76 +257,166 @@ from flashfold.openai_agents import Flashfold
 
 ff = Flashfold(window=400_000)
 agent = Agent(name="coder", instructions="...", tools=[*tools, ff.recall])
-result = await ff.run(agent, items, session=session)    # or ff.run_sync(...)
+
+result = await ff.run(agent, "Fix the failing tests", session=session)   # or ff.run_sync(...)
 ```
 
-Both adapters fold what each model call is sent, add the `recall` tool, and leave your stored messages untouched. Install with `pip install "flashfold[langchain]"` or `"flashfold[openai-agents]"`.
+`Flashfold` folds each model call's input through the SDK's `call_model_input_filter` and adds the `recall` tool. Your session keeps every item. Example: [`examples/openai_agents_sdk.py`](examples/openai_agents_sdk.py).
+</details>
 
-### Keep archives in SQLite
-
-```python
-from flashfold import Store
-
-with Store("runs.db") as store:
-    store.save("session-42", r.archive)            # writes only the new messages
-    store.recall("session-42", {"query": "migration"})
-    store.search("ECONNRESET")                     # full-text search across every session
-```
-
-Safe to share between threads; survives restarts.
-
-### Command line
+## Command line
 
 ```bash
-flashfold compact ~/.claude/projects/myproj/session.jsonl --budget 8000 --digest
+# show the digest of a Claude Code session
+flashfold compact ~/.claude/projects/my-project/<session>.jsonl --budget 8000 --digest --stats
+
+# compact a JSON list of messages, and keep what was cut
 flashfold compact history.json --budget 8000 --out folded.json --archive run.archive.gz
+
+# read back from the archive
 flashfold recall run.archive.gz --query "parseConfig"
+flashfold recall run.archive.gz --ref m340
+
+# a SQLite store of archives
 flashfold store save runs.db my-session history.json
 flashfold store search runs.db "migration error"
+flashfold store list runs.db
 ```
 
-Claude Code transcripts (`.jsonl`) are read directly; so is `flashfold.read_claude_code(path)` in Python.
+Input can be a JSON list of messages, JSON lines, a Claude Code transcript, or `-` for stdin. Run `flashfold <command> --help` for every option.
 
-### Profiles
+## Configuration
 
-`profile="flashfold"` (the default) uses the learned name ranking. `profile="foldback"` reproduces foldback exactly, for anyone who needs output identical to the TypeScript package.
+| `fold(...)` option | Default | Meaning |
+|---|---|---|
+| `window` | `128_000` | the model's context window, in tokens |
+| `trigger` | 70% of `window` | fold once the history is bigger than this |
+| `budget` | 40% of `window` | the size a fold brings it down to |
+| `brief_tokens` | `600` | room for older lines that match the newest message; `0` turns the brief off |
+| `count_tokens` | about 3 characters per token | your own counter, e.g. `flashfold.tiktoken_counter()` |
+| `recall_tool_name` | `"recall"` | the tool name the digest points to; `False` leaves refs out |
+| `tail_share` | `0.25` | share of the budget kept word for word |
+| `cache` | shared | a `FoldCache`, if you want one per agent |
+| `profile` | `"flashfold"` | `"foldback"` gives output identical to foldback v0.3.1 |
+
+`compact(...)` takes `budget` (default `8_000`), `tail_share`, `archive`, `force`, and the same `count_tokens`, `recall_tool_name` and `profile`. Every option is in the [API reference](docs/api.md).
 
 ## How it works
 
-flashfold parses the history into turns, tracks every file, command, error, URL and code name it touches, and scores each line of the conversation with a small linear model (from foldback). It then fills the budget greedily, best value per character first, and lays the result out as a digest with sections: timeline, files, commands, web, errors, state, names and work in progress. The most recent messages stay word for word.
-
-What flashfold changes is the names section. foldback lists code names from the conversation's prose and tool inputs, ranked by how often and how recently they came up. flashfold also collects file paths and file names, also reads tool results (a function the agent saw in a file it opened is one it may need), leaves out names the kept messages already show, and ranks them with a logistic model fitted on what real sessions went on to use (`src/flashfold/names.py`, 13 features). That one change accounts for the gains above.
-
-## What flashfold adds
-
-- **Learned name ranking** that keeps far more of the paths, file names and code names an agent needs next, tuned on a dev split and tested on held-out sessions.
-- **Profiles**: the tuned default, or byte-identical foldback output.
-- **SQLite store** for archives, with incremental saves, full-text search across sessions, and recall after a restart.
-- **Python adapters** for LangChain 1.x middleware and the OpenAI Agents SDK.
-- **Command line tool** for compacting, recalling and searching.
-- **A public, reproducible benchmark** in Python: case extraction that matches foldback's on all 198 recorded compactions, 1,717 more cut points, a dev/test split, weight fitting, and a live question-answer test for any OpenAI-compatible API.
-- **Verification against the original**: a differential runner that compares every stage with the TypeScript package, plus a golden test in CI.
-
-## Verified against foldback
-
-`profile="foldback"` was compared field by field with foldback v0.3.1 on all 198 real recorded compactions and on more than 3,600 generated conversations (compact at many budgets, repeated compaction with an archive, fold across growing histories, recall, the brief, archive round trips, Claude Code transcripts, emoji, lone surrogates, malformed tool calls). Every output matched. JavaScript's number formatting, sorting, regular expressions, UTF-16 string lengths and `Math` functions are reproduced exactly. See `verify/README.md` to run it yourself.
-
-## Reproduce the benchmark
-
-```bash
-sh bench/fetch_data.sh        # public transcripts, at fixed commits (about 4 GB)
-PYTHONPATH=src python bench/cases.py bench/data/transcripts --out bench/data/rec.jsonl --cuts bench/data/cuts.jsonl
-PYTHONPATH=src python bench/heldout.py bench/data/rec.jsonl bench/data/cuts.jsonl
+```mermaid
+flowchart LR
+    A[Full history] --> B[Split into turns]
+    B --> C[Track files, commands,<br>errors, URLs, names]
+    C --> D[Score every line]
+    D --> E[Fill the budget,<br>best lines first]
+    C --> F[Rank names the agent<br>will need next]
+    E --> G[Digest + latest messages<br>word for word]
+    F --> G
+    A --> H[(Archive)]
+    H -. recall tool .-> G
 ```
 
-Data: [marcoemrich/agentic_coding_lab](https://github.com/marcoemrich/agentic_coding_lab) (MIT, commit `f297714`) and [ryantuck/erdos-ai](https://github.com/ryantuck/erdos-ai) (Unlicense, commit `8c15e5b`). The exact files are listed in `bench/data/transcripts.tsv`; a file's name decides its split (FNV-1a hash, 30% dev). `bench/fit_names.py` refits the name ranking on the dev split. `bench/live.py` runs the model question-answer test: it sends transcript text to the provider you choose, caches every reply, and has `--dry-run` and `--fake` modes.
+1. **Parse.** Split the history into turns and track every file, command, error, URL and code name it touches.
+2. **Score.** Rate each line of the conversation with a small linear model (from foldback) and fill the budget with the most useful lines first.
+3. **Rank names.** List the paths, file names and code names the agent is most likely to need next, ranked by a model fitted on real sessions. This is flashfold's main addition.
+4. **Render.** Write the digest in sections (timeline, files, commands, web, errors, state, names, work in progress) and keep the latest messages word for word.
+5. **Brief.** Before the newest user message, quote the older lines that message is about, word for word.
 
-Results of this release are in `bench/heldout-results.json`.
+No model is called at any step. The same input always gives the same output.
 
-## Credits
+## Benchmarks
 
-flashfold is built on the ideas, the digest design, the line model and the original benchmark of [foldback](https://github.com/parratt-labs/foldback) by parratt-labs, released under the MIT licence. Its copyright notice is kept in `LICENSE`. Thank you to the foldback authors, and to the authors of the public transcripts used for the benchmark.
+Each case is a point where a real Claude Code session was compacted. The score is how many of the file paths, file names and code names the agent used after that point (seen before it, and not re-read in between) are still in the compacted context. Every method gets the same size. Weights were tuned on a dev split, and these held-out results were scored once.
 
-## Licence
+| Held-out test | flashfold | foldback | Model's summary | Last N tokens |
+|---|:---:|:---:|:---:|:---:|
+| 135 recorded compactions (247 items) | **79.8%** | 50.6% | 34.4% | 25.5% |
+| 1,174 cut points in long sessions (17,135 items) | **91.4%** | 71.5% | n/a | 58.3% |
+| A different kind of agent: math research (278 items) | **74.8%** | 52.2% | n/a | 45.0% |
+| Median time per compaction | 76 ms | 66 ms | 68.6 s | 2 ms |
 
-MIT. See `LICENSE`.
+By kind, on recorded compactions flashfold keeps 84% of file names (foldback 60%), 83% of code names (61%) and 72% of paths (29.5%).
+
+**Known limits**
+
+- These numbers measure what the compacted context *contains*, not how well a model answers from it. [`bench/live.py`](bench/live.py) runs that question-and-answer test with your own API key; it hasn't been run for this release.
+- 148 of the 150 recorded sessions come from one project of small coding exercises. The math research row is the check on that.
+- flashfold keeps fewer URLs than foldback (24% against 29%, on only 17 URLs) and is about 15% slower.
+
+Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchmarks.md).
+
+## Comparison
+
+|  | flashfold | foldback | Model summary (most frameworks) | Dropping old messages |
+|---|:---:|:---:|:---:|:---:|
+| Language | Python | TypeScript | any | any |
+| Needs a model call | no | no | yes | no |
+| Time | milliseconds | milliseconds | about a minute | instant |
+| Same output every time | ✅ | ✅ | ❌ | ✅ |
+| Lossless, with recall | ✅ | ✅ | ❌ | ❌ |
+| Learned ranking of names to keep | ✅ | ❌ | n/a | ❌ |
+| SQLite store with search | ✅ | ❌ | ❌ | ❌ |
+| LangChain and OpenAI Agents adapters | ✅ | ❌ | varies | varies |
+| Command line tool | ✅ | ❌ | ❌ | ❌ |
+
+## FAQ
+
+<details>
+<summary><b>Does the model lose anything when a conversation is folded?</b></summary>
+
+Nothing is deleted. Every original message is in the archive, and the digest points at it with refs like `[m340]`. When the model needs an exact detail, it calls `recall` and gets the original text back.
+</details>
+
+<details>
+<summary><b>Will it break my prompt caching?</b></summary>
+
+No. `fold` only folds at fixed points (70% of the window by default) and then holds that fold steady, so between folds each request starts exactly like the one before.
+</details>
+
+<details>
+<summary><b>Which message formats work?</b></summary>
+
+Anthropic Messages, OpenAI Chat Completions and OpenAI Responses, detected automatically, plus Claude Code transcripts through `read_claude_code`. The output is in the same format as the input.
+</details>
+
+<details>
+<summary><b>How accurate is the token count?</b></summary>
+
+By default flashfold estimates about 3 characters per token, which errs on the safe side. For exact counts pass `count_tokens=flashfold.tiktoken_counter()` (needs `tiktoken`) or any function that takes a string and returns a number.
+</details>
+
+<details>
+<summary><b>Is it a drop-in replacement for foldback?</b></summary>
+
+For Python users, yes. `profile="foldback"` gives output identical to foldback v0.3.1, checked field by field. The default profile keeps more of what the agent needs next.
+</details>
+
+<details>
+<summary><b>Does it send my data anywhere?</b></summary>
+
+No. flashfold runs locally, makes no network calls and has no dependencies. Only `bench/live.py`, which you run yourself, calls a model provider.
+</details>
+
+## Roadmap
+
+- [ ] Release on PyPI
+- [ ] Publish live question-and-answer results from `bench/live.py`
+- [ ] Add more varied public sessions to the benchmark
+- [ ] Keep more URLs
+- [ ] Rank `recall` search results by exact name first
+
+Ideas and requests are welcome in [issues](https://github.com/harish-nair-ai/flashfold/issues).
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and how to rerun the benchmark. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues as described in [SECURITY.md](SECURITY.md).
+
+## Acknowledgements
+
+flashfold builds on the ideas, the digest design, the line scoring model and the benchmark of [foldback](https://github.com/parratt-labs/foldback) by parratt-labs (MIT). Its copyright notice is kept in [LICENSE](LICENSE). Thank you to its authors, and to the authors of the public transcripts used in the benchmark: [marcoemrich/agentic_coding_lab](https://github.com/marcoemrich/agentic_coding_lab) and [ryantuck/erdos-ai](https://github.com/ryantuck/erdos-ai).
+
+If you use flashfold in research, see [CITATION.cff](CITATION.cff).
+
+## License
+
+[MIT](LICENSE)

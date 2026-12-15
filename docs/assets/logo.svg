@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="120" viewBox="0 0 390 120" role="img" aria-label="flashfold">
+  <style>
+    .word { font: 700 64px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; letter-spacing: -1px; }
+    .fold { fill: #8250df; }
+    .page { fill: #d0d7de; }
+    @media (prefers-color-scheme: dark) {
+      .word { fill: #e6edf3; }
+      .page { fill: #30363d; }
+      .fold { fill: #a371f7; }
+    }
+  </style>
+  <!-- a stack of pages folding down into one, with a bolt -->
+  <rect class="page" x="12" y="18" width="70" height="14" rx="4"/>
+  <rect class="page" x="12" y="38" width="70" height="14" rx="4"/>
+  <rect class="page" x="12" y="58" width="70" height="14" rx="4"/>
+  <rect class="fold" x="12" y="80" width="70" height="22" rx="5"/>
+  <path fill="#f5a623" d="M58 8 L38 54 L52 54 L44 92 L72 40 L57 40 L66 8 Z"/>
+  <text class="word" x="104" y="84">flash<tspan class="fold">fold</tspan></text>
+</svg>

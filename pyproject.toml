@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "flashfold"
 version = "0.1.0"
-description = "Compact AI agent chat histories by rule, with no model call. Inspired by foldback, and measurably better at keeping what the agent needs next."
+description = "Compact long AI agent conversations in milliseconds, without calling a model. Inspired by foldback."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -17,6 +17,11 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Typing :: Typed",
 ]
@@ -34,6 +39,9 @@ flashfold = "flashfold.cli:main"
 [project.urls]
 Homepage = "https://github.com/harish-nair-ai/flashfold"
 Source = "https://github.com/harish-nair-ai/flashfold"
+Documentation = "https://github.com/harish-nair-ai/flashfold/blob/main/docs/api.md"
+Changelog = "https://github.com/harish-nair-ai/flashfold/blob/main/CHANGELOG.md"
+Issues = "https://github.com/harish-nair-ai/flashfold/issues"
 "Inspired by" = "https://github.com/parratt-labs/foldback"
 
 [tool.setuptools.packages.find]

@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Please remove anything private from the messages you share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: A short script or history that shows the problem.
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: flashfold version
+      description: Output of `flashfold --version`
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version and OS
+  - type: dropdown
+    id: format
+    attributes:
+      label: Message format
+      options: [Anthropic, OpenAI Chat Completions, OpenAI Responses, Claude Code transcript, LangChain, OpenAI Agents SDK, Other]
