@@ -24,6 +24,14 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/media/flashfold-launch.mp4">
+    <img src="https://raw.githubusercontent.com/harish-nair-ai/flashfold/media/preview.webp" alt="flashfold folds a long agent session in 79 ms, while the model's own summary takes 68.6 s and keeps fewer of the names the agent needs next" width="820">
+  </a>
+  <br>
+  <sub>▶ <a href="https://github.com/harish-nair-ai/flashfold/blob/media/flashfold-launch.mp4">Watch the launch video</a> (1 minute, with sound)</sub>
+</p>
+
 ---
 
 When an agent's conversation outgrows the model's context window, most frameworks ask the model to summarize it. That takes about a minute, costs a full pass over the context, and drops the file paths and function names the agent needs a few steps later.

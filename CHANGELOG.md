@@ -4,6 +4,9 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- A launch video and an animated preview at the top of the README. Both live on the `media` branch, so installing from GitHub doesn't download them.
+
 ## [0.1.1] - 2026-12-16
 
 ### Fixed
