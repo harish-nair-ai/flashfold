@@ -1,0 +1,174 @@
+"""The ``flashfold`` command.
+
+    flashfold compact history.json --budget 8000 [--out folded.json] [--archive run.archive.gz]
+    flashfold compact ~/.claude/projects/x/session.jsonl --budget 8000 --digest
+    flashfold recall run.archive.gz --query "parseConfig"      (or --ref m340)
+    flashfold store save runs.db my-session history.json
+    flashfold store search runs.db "migration error" [--session my-session]
+    flashfold store recall runs.db my-session --query "token"
+    flashfold store list runs.db
+
+A history is a JSON list of messages (Anthropic, OpenAI chat or Responses
+format), a JSON lines file of messages, or a Claude Code transcript (.jsonl).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from typing import Any, List, Optional, Sequence
+
+from . import __version__
+from .archive import load_archive, save_archive
+from .claude_code import parse_claude_code
+from .compact import PROFILES, compact
+from .recall import recall
+from .store import Store
+
+
+def _read_history(path: str) -> List[Any]:
+    data = sys.stdin.read() if path == "-" else open(path, encoding="utf-8", errors="surrogateescape").read()
+    s = data.lstrip()
+    if s.startswith("["):
+        v = json.loads(s)
+        if not isinstance(v, list):
+            raise SystemExit("flashfold: the file is not a list of messages")
+        return v
+    rows = []
+    for line in data.splitlines():
+        line = line.strip()
+        if line:
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    if any(isinstance(r, dict) and ("sessionId" in r or "parentUuid" in r) and "message" in r for r in rows[:50]):
+        return parse_claude_code(data)
+    if rows and all(isinstance(r, dict) for r in rows):
+        return rows
+    raise SystemExit(f"flashfold: could not read messages from {path}")
+
+
+def _write(text: str, out: Optional[str]) -> None:
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+
+
+def _cmd_compact(a: argparse.Namespace) -> None:
+    history = _read_history(a.history)
+    r = compact(history, budget=a.budget, tail_share=a.tail_share, force=a.force, profile=a.profile, format=a.format)
+    if a.archive:
+        data = save_archive(r.archive, gzip=a.archive.endswith(".gz"))
+        with open(a.archive, "wb" if isinstance(data, bytes) else "w") as f:
+            f.write(data)
+    if a.digest:
+        for m in r.messages:
+            c = m.get("content") if isinstance(m, dict) else None
+            text = c if isinstance(c, str) else (c[0].get("text") if isinstance(c, list) and c and isinstance(c[0], dict) else None)
+            if isinstance(text, str) and (text.startswith("<flashfold") or text.startswith("<foldback")):
+                _write(text, a.out)
+                break
+        else:
+            _write("(the conversation fits the budget; nothing was folded)", a.out)
+    else:
+        _write(json.dumps(r.messages, ensure_ascii=False, indent=1), a.out)
+    if a.stats:
+        print(json.dumps(r.stats.to_dict()), file=sys.stderr)
+
+
+def _request(a: argparse.Namespace) -> dict:
+    req: dict = {}
+    if a.query:
+        req["query"] = a.query
+    if a.ref:
+        req["ref"] = a.ref
+    if a.max_chars:
+        req["maxChars"] = a.max_chars
+    return req
+
+
+def _cmd_recall(a: argparse.Namespace) -> None:
+    with open(a.archive, "rb") as f:
+        archive = load_archive(f.read())
+    _write(recall(archive, _request(a)), None)
+
+
+def _cmd_store(a: argparse.Namespace) -> None:
+    with Store(a.db) as s:
+        if a.action == "save":
+            n = s.save(a.session, _read_history(a.history))
+            print(f"saved {n} new messages to {a.session}")
+        elif a.action == "search":
+            for h in s.search(a.query, session=a.session, limit=a.limit):
+                print(f"{h.session}  [{h.ref}] {h.label}: {h.snippet}")
+        elif a.action == "recall":
+            _write(s.recall(a.session, _request(a)), None)
+        elif a.action == "list":
+            for i in s.sessions():
+                print(f"{i.id}\t{i.format}\t{i.messages} messages")
+        elif a.action == "delete":
+            print("deleted" if s.delete(a.session) else "no such session")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="flashfold", description="Compact AI agent chat histories by rule, with no model call.")
+    ap.add_argument("--version", action="version", version=f"flashfold {__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    c = sub.add_parser("compact", help="compact a history to a token budget")
+    c.add_argument("history", help="messages as JSON or JSON lines, a Claude Code transcript, or - for stdin")
+    c.add_argument("--budget", type=float, default=8000)
+    c.add_argument("--tail-share", type=float, default=0.25)
+    c.add_argument("--profile", choices=PROFILES, default="flashfold")
+    c.add_argument("--format", choices=("anthropic", "openai", "responses"))
+    c.add_argument("--force", action="store_true", help="fold even when the history fits")
+    c.add_argument("--digest", action="store_true", help="print only the digest text")
+    c.add_argument("--archive", help="also save what was cut here (.gz to compress)")
+    c.add_argument("--stats", action="store_true", help="print sizes to stderr")
+    c.add_argument("--out")
+    c.set_defaults(fn=_cmd_compact)
+
+    r = sub.add_parser("recall", help="read back from a saved archive")
+    r.add_argument("archive")
+    r.add_argument("--query")
+    r.add_argument("--ref")
+    r.add_argument("--max-chars", type=int)
+    r.set_defaults(fn=_cmd_recall)
+
+    s = sub.add_parser("store", help="a SQLite store of archives")
+    ss = s.add_subparsers(dest="action", required=True)
+    x = ss.add_parser("save")
+    x.add_argument("db")
+    x.add_argument("session")
+    x.add_argument("history")
+    x = ss.add_parser("search")
+    x.add_argument("db")
+    x.add_argument("query")
+    x.add_argument("--session")
+    x.add_argument("--limit", type=int, default=10)
+    x = ss.add_parser("recall")
+    x.add_argument("db")
+    x.add_argument("session")
+    x.add_argument("--query")
+    x.add_argument("--ref")
+    x.add_argument("--max-chars", type=int)
+    x = ss.add_parser("list")
+    x.add_argument("db")
+    x = ss.add_parser("delete")
+    x.add_argument("db")
+    x.add_argument("session")
+    s.set_defaults(fn=_cmd_store)
+    return ap
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    a = build_parser().parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

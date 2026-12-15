@@ -1,0 +1,297 @@
+"""Reading back what compaction cut: by ref (t12, m340, m340.2) or by search."""
+
+from __future__ import annotations
+
+from ._jsmath import js_log
+
+import math
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+
+from ._js import jre, trim
+from .normalize import default_human_text, normalize
+from .render import clip, is_digest, share_out
+from .turns import Turn, build_turns
+from .types import Archive, Block, Msg
+
+
+class View:
+    __slots__ = ("msgs", "turns", "key")
+
+    def __init__(self, msgs: List[Msg], key: Any) -> None:
+        self.msgs = msgs
+        self.turns: Optional[List[Turn]] = None
+        self.key = key
+
+
+def archive_key(archive: Archive) -> Any:
+    """What a cached view of an archive is valid for.
+
+    The TypeScript package keys its caches on the number of messages only, so
+    a history edited in place (same length, different content) gives stale
+    answers. This key also holds the identity of the list and of its first and
+    last message, which catches the usual edits at no cost.
+    """
+    ms = archive.messages
+    return (archive.format, id(ms), len(ms), id(ms[0]) if ms else 0, id(ms[-1]) if ms else 0)
+
+
+def view(archive: Archive) -> View:
+    key = archive_key(archive)
+    v = archive._view
+    if v is None or v.key != key:
+        v = View(normalize(archive.messages, archive.format), key)
+        archive._view = v
+    return v
+
+
+def label(m: Msg, b: Block) -> str:
+    k = b.kind
+    if k == "text":
+        return "USER" if m.role == "user" else "ASSISTANT" if m.role == "assistant" else "SYSTEM"
+    if k == "thinking":
+        return "thinking"
+    if k == "call":
+        return f"call {b.name if b.name is not None else 'tool'}"
+    if k == "result":
+        return f"result{f' of {b.name}' if b.name is not None else ''}{' (failed)' if b.error is True else ''}"
+    if k == "media":
+        return "media"
+    return "other"
+
+
+class _Piece:
+    __slots__ = ("mi", "bi", "m", "b")
+
+    def __init__(self, mi: int, bi: int, m: Msg, b: Block) -> None:
+        self.mi = mi
+        self.bi = bi
+        self.m = m
+        self.b = b
+
+
+def _render_pieces(title: str, pieces: Sequence[_Piece], max_chars: int) -> str:
+    shown = [p for p in pieces if len(p.b.text) > 0]
+    heads = [
+        f"[m{p.mi}.{p.bi}] {label(p.m, p.b)}{f' ({len(p.b.text)} chars)' if len(p.b.text) > 400 else ''}: " for p in shown
+    ]
+    overhead = len(title) + 1
+    for h in heads:
+        overhead += len(h) + 1
+    caps = share_out([len(p.b.text) for p in shown], [1] * len(shown), max(0, max_chars - overhead), 120)
+    out = [title]
+    for p, h, cap in zip(shown, heads, caps):
+        out.append(h + clip(p.b.text, cap, f"m{p.mi}.{p.bi}"))
+    return "\n".join(out)
+
+
+NEAR = 300
+_SPLIT = jre(r"[\s,;:!?\"'`()[\]{}<>]+")
+
+
+def _search(v: View, query: str, max_chars: int) -> str:
+    q = trim(query.lower())
+    terms = list(dict.fromkeys(t for t in _SPLIT.split(q) if len(t) >= 2))
+    if not terms:
+        return "Give a search query of at least two characters."
+    blocks: List[tuple] = []
+    for m in v.msgs:
+        if m.role == "system":
+            continue
+        for bi, b in enumerate(m.blocks):
+            if len(b.text) == 0 or b.kind == "thinking":
+                continue
+            if b.kind == "text" and is_digest(b.text):
+                continue
+            blocks.append((m.index, bi, b.text.lower()))
+    firsts = [[lower.find(t) for t in terms] for (_, _, lower) in blocks]
+    weight: List[float] = []
+    for ti in range(len(terms)):
+        df = sum(1 for f in firsts if f[ti] != -1)
+        weight.append(0.0 if df == 0 else js_log(1 + len(blocks) / df))
+    order = sorted(range(len(terms)), key=lambda ti: -weight[ti])
+    hits: List[tuple] = []
+    for k, (mi, bi, lower) in enumerate(blocks):
+        f = firsts[k]
+        whole = 0.0
+        for ti in range(len(terms)):
+            if f[ti] != -1:
+                whole += weight[ti]
+        if whole == 0:
+            continue
+        best = 0.0
+        pos = -1
+        tried = 0
+        for ti in order:
+            if f[ti] == -1:
+                continue
+            tried += 1
+            if tried > 2:
+                break
+            p = f[ti]
+            n = 0
+            while p != -1 and n < 8:
+                near = lower[max(0, p - NEAR) : p + NEAR]
+                s = 0.0
+                for tj in range(len(terms)):
+                    if f[tj] != -1 and terms[tj] in near:
+                        s += weight[tj]
+                if s > best:
+                    best = s
+                    pos = p
+                p = lower.find(terms[ti], p + len(terms[ti]))
+                n += 1
+        phrase = lower.find(q) if len(terms) > 1 else -1
+        if phrase != -1:
+            pos = phrase
+        hits.append((best + 0.25 * whole + (2 * whole if phrase != -1 else 0), mi, bi, pos))
+    if not hits:
+        return f'Nothing in the archive matches "{query}".'
+    hits.sort(key=lambda h: (-h[0], -h[1], -h[2]))
+    top = hits[:5]
+    each = max(160, math.floor((max_chars - 80) / len(top)) - 60)
+    out = [f'{len(hits)} block{"" if len(hits) == 1 else "s"} match "{query}". Best {len(top)}:']
+    for _score, mi, bi, pos in top:
+        m = v.msgs[mi]
+        b = m.blocks[bi]
+        start = max(0, pos - math.floor(each * 0.3))
+        end = min(len(b.text), start + each)
+        out.append(
+            f"[m{mi}.{bi}] {label(m, b)} ({len(b.text)} chars):\n{'…' if start > 0 else ''}{b.text[start:end]}{'…' if end < len(b.text) else ''}"
+        )
+    return "\n".join(out)
+
+
+_REF = jre(r"^\[?\s*([tm])(\d+)(?:\.(\d+))?\s*\]?$", "i")
+
+
+def _int_opt(v: Any, default: int) -> int:
+    if v is None:
+        return default
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    if math.isnan(f):
+        return default
+    if math.isinf(f):
+        return default if f < 0 else 2**53
+    return math.floor(f)
+
+
+def recall(
+    archive: Archive,
+    request: "Mapping[str, Any] | str | None" = None,
+    *,
+    ref: Optional[str] = None,
+    query: Optional[str] = None,
+    offset: Optional[int] = None,
+    max_chars: Optional[int] = None,
+    human_text: Optional[Callable[[str], str]] = None,
+) -> str:
+    """Read back what compaction cut.
+
+    Give a ref from the digest (``t12``, ``m340``, ``m340.2``) or a search
+    query, either as keywords or as the tool call's input dict (``ref``,
+    ``query``, ``offset``, ``max_chars``/``maxChars``). A bare string is read
+    as a ref when it looks like one and as a query otherwise. Returns plain
+    text for the model to read; it never raises on bad input.
+    """
+    req: Dict[str, Any] = {}
+    if isinstance(request, str):
+        req["ref" if _REF.match(trim(request)) else "query"] = request
+    elif isinstance(request, Mapping):
+        req.update(request)
+    if ref is not None:
+        req["ref"] = ref
+    if query is not None:
+        req["query"] = query
+    if offset is not None:
+        req["offset"] = offset
+    if max_chars is not None:
+        req["maxChars"] = max_chars
+    mc = req.get("maxChars")
+    if mc is None:
+        mc = req.get("max_chars")
+    max_c = max(200, _int_opt(mc, 6000))
+    off = max(0, _int_opt(req.get("offset"), 0))
+    v = view(archive)
+
+    r = req.get("ref")
+    if isinstance(r, str) and len(trim(r)) > 0:
+        mm = _REF.match(trim(r))
+        if mm is None:
+            return f'"{r}" is not a ref. Refs look like t12, m340 or m340.2.'
+        kind = mm.group(1).lower()
+        a = int(mm.group(2))
+        if kind == "t":
+            if v.turns is None:
+                head = 0
+                while head < len(v.msgs) and v.msgs[head].role == "system":
+                    head += 1
+                base = human_text or default_human_text
+                v.turns = build_turns(v.msgs, head, len(v.msgs), lambda t: "" if is_digest(t) else base(t))
+            turn = v.turns[a - 1] if 0 <= a - 1 < len(v.turns) else None
+            if turn is None:
+                return f"There is no turn t{a}. The archive has {len(v.turns)} turns."
+            pieces = []
+            for mi in range(turn.start, turn.end):
+                m = v.msgs[mi]
+                for bi, b in enumerate(m.blocks):
+                    if b.kind != "thinking":
+                        pieces.append(_Piece(mi, bi, m, b))
+            return _render_pieces(f"[t{a}] messages {turn.start}-{turn.end - 1}", pieces, max_c)
+        m = v.msgs[a] if a < len(v.msgs) else None
+        if m is None:
+            return f"There is no message m{a}. The archive has {len(v.msgs)} messages."
+        if mm.group(3) is None:
+            return _render_pieces(f"[m{a}] {m.role}", [_Piece(a, bi, m, b) for bi, b in enumerate(m.blocks)], max_c)
+        bi = int(mm.group(3))
+        b = m.blocks[bi] if bi < len(m.blocks) else None
+        if b is None:
+            return f"Message m{a} has no block {bi}. It has {len(m.blocks)}."
+        end = min(len(b.text), off + max_c)
+        part = f", showing {off}-{end}" if off > 0 or end < len(b.text) else ""
+        nxt = f". For the rest, ask again with offset {end}" if end < len(b.text) else ""
+        return f"[m{a}.{bi}] {label(m, b)}, {len(b.text)} chars{part}{nxt}\n{b.text[off:end]}"
+
+    qy = req.get("query")
+    if isinstance(qy, str) and len(trim(qy)) > 0:
+        return _search(v, qy, max_c)
+    return "Give a ref from the digest (t12, m340 or m340.2) or a search query."
+
+
+DESCRIPTION = (
+    "Read back earlier parts of this conversation that were folded out of view. Nothing was deleted: every earlier "
+    "message, tool call and tool output is kept word for word, and this tool returns it. "
+    "Call it whenever you need an exact detail from earlier that you cannot see (file contents, command output, error "
+    "text, names, numbers), instead of saying it is missing or guessing. "
+    "Pass `ref` with a ref from the digest or brief (t12 for a whole turn, m340 for a message, m340.2 for one block) to "
+    "read the original, or `query` to search everything that was folded away. Use `offset` to continue reading a long block."
+)
+
+SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "ref": {"type": "string", "description": "A ref from the digest: t12, m340 or m340.2."},
+        "query": {
+            "type": "string",
+            "description": "Words to search the cut content for. A few distinctive ones work best: a file name, a function name, part of an error message.",
+        },
+        "offset": {"type": "integer", "description": "Characters to skip when continuing a long block."},
+        "max_chars": {"type": "integer", "description": "Longest reply in characters. Default 6000."},
+    },
+}
+
+
+def recall_tool(format: str = "anthropic", name: str = "recall") -> Dict[str, Any]:
+    """The tool definition to hand your model so it can call ``recall``."""
+    import copy
+
+    schema = copy.deepcopy(SCHEMA)
+    if format == "openai":
+        return {"type": "function", "function": {"name": name, "description": DESCRIPTION, "parameters": schema}}
+    if format == "responses":
+        return {"type": "function", "name": name, "description": DESCRIPTION, "parameters": schema, "strict": False}
+    if format == "ai-sdk":
+        return {"name": name, "description": DESCRIPTION, "parameters": schema}
+    return {"name": name, "description": DESCRIPTION, "input_schema": schema}

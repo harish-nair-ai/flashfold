@@ -1,0 +1,11 @@
+.foldback-ts/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.live-cache/
+live.json
+*.db
+.venv/
