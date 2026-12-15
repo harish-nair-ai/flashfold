@@ -21,22 +21,24 @@ The exact files are listed in [`bench/data/transcripts.tsv`](../bench/data/trans
 
 | Test | flashfold | foldback | Model's own summary | Last N tokens |
 |---|:---:|:---:|:---:|:---:|
-| 135 recorded compactions (247 items) | **79.8%** | 50.6% | 34.4% | 25.5% |
-| 1,174 cut points in long sessions (17,135 items) | **91.4%** | 71.5% | n/a | 58.3% |
-| Out of domain: math research agent (278 items) | **74.8%** | 52.2% | n/a | 45.0% |
-| Specific words of the model's summary kept | **33.0%** | 29.7% | 100% | 21.5% |
-| Median time per compaction (recorded) | 76 ms | 66 ms | 68.6 s | 2 ms |
-| Median time per compaction (cut points) | 51 ms | 44 ms | n/a | n/a |
+| 135 recorded compactions (247 items) | **81.8%** | 50.6% | 34.4% | 25.5% |
+| 1,174 cut points in long sessions (17,135 items) | **91.7%** | 71.5% | n/a | 58.3% |
+| Out of domain: math research agent (278 items) | **75.2%** | 52.2% | n/a | 45.0% |
+| Specific words of the model's summary kept | **33.3%** | 29.7% | 100% | 21.5% |
+| Median time per compaction (recorded) | 79 ms | 65 ms | 68.6 s | 2 ms |
+| Median time per compaction (cut points) | 52 ms | 44 ms | n/a | n/a |
 
 By kind, on the recorded compactions:
 
 | Kind | flashfold | foldback |
 |---|:---:|:---:|
-| File names | 84% | 60% |
-| Code names | 83% | 61% |
-| Paths | 72% | 29.5% |
+| File names | 89% | 60% |
+| Code names | 84% | 61% |
+| Paths | 73% | 29.5% |
 
 Raw numbers: [`bench/heldout-results.json`](../bench/heldout-results.json).
+
+These results are from version 0.1.1. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
 
 ## Speed inside an agent loop
 
@@ -50,7 +52,7 @@ Simulating an agent that calls `fold` every turn on a 1,056 message session:
 ## What is not better
 
 - **URLs.** flashfold keeps 23.5% of the URLs at cut points against foldback's 29.4%. There are only 17 such URLs, too few to tune on.
-- **Speed.** flashfold is about 15% slower than the foldback profile, because it also reads tool results for names.
+- **Speed.** flashfold is about 20% slower than the foldback profile, because it also reads tool results for names.
 - **Narrow data.** 148 of the 150 recorded sessions come from one team's agent experiments on small coding exercises. The out-of-domain row checks this and holds up, but more varied public sessions would make the numbers stronger.
 - **Containment, not answers.** These numbers measure what the context contains, not whether a model answers better from it. foldback's own live test (models answering questions from the digest) found its digest beat a model summary. [`bench/live.py`](../bench/live.py) runs that test for flashfold with your own API key. It has not been run for this release.
 

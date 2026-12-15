@@ -12,6 +12,7 @@ Everything below is importable from `flashfold` unless noted. All functions are 
 - [Token counting](#token-counting)
 - [Adapters](#adapters)
 - [Profiles](#profiles)
+- [MCP server](#mcp-server)
 
 ## fold
 
@@ -78,13 +79,14 @@ Default counter: `ceil(len / 4)`.
 ## recall and recall_tool
 
 ```python
-recall(archive, request=None, *, ref=None, query=None, offset=None, max_chars=None, human_text=None) -> str
+recall(archive, request=None, *, ref=None, query=None, offset=None, max_chars=None, human_text=None,
+       profile="flashfold") -> str
 ```
 
 Read back what was folded. Pass the tool call's input as `request` (a dict with `ref`, `query`, `offset`, `max_chars`), or the same as keywords. A bare string is read as a ref when it looks like one and as a query otherwise.
 
 - **Refs** come from the digest: `t12` is a whole turn, `m340` a message, `m340.2` one block of a message.
-- **Queries** are keywords; the best matching blocks come back with their refs.
+- **Queries** are keywords; the best matching blocks come back with their refs. With the default profile, blocks that hold a query word as a whole word (`apply_rule_7`, not `apply_rule_79`) rank first; `profile="foldback"` ranks exactly as foldback does.
 - `offset` and `max_chars` page through long text.
 
 It returns plain text for the model and never raises on bad input.
@@ -163,13 +165,15 @@ All three return Anthropic-format messages ready for `fold` or `compact`.
 FoldMiddleware(*, recall_tool_name="recall", human_text=None, **fold_options)
 ```
 
-Agent middleware. Folds the messages each model call is sent (the agent's state keeps every message) and adds the `recall` tool, which reads from that state. Takes the options of `fold` except `format`. `flashfold.langchain.to_chat(message)` converts a LangChain message to a Chat Completions dict.
+Agent middleware. Folds the messages each model call is sent (the agent's state keeps every message) and adds the `recall` tool, which reads from that state. Takes the options of `fold` except `format` and `brief_placement`. `flashfold.langchain.to_chat(message)` converts a LangChain message to a Chat Completions dict.
 
 **OpenAI Agents SDK**: `from flashfold.openai_agents import Flashfold`
 
 ```python
 Flashfold(*, runner=None, recall_tool_name="recall", human_text=None, **fold_options)
 ```
+
+Takes the options of `fold` except `format` and `brief_placement`.
 
 | Member | What it does |
 |---|---|
@@ -187,6 +191,24 @@ Flashfold(*, runner=None, recall_tool_name="recall", human_text=None, **fold_opt
 
 Both profiles read digests and briefs written by either, so you can switch at any time.
 
+## MCP server
+
+```bash
+flashfold mcp [--projects ~/.claude/projects] [--db ~/.cache/flashfold/claude-code.db]
+claude mcp add flashfold -- flashfold mcp
+```
+
+A Model Context Protocol server over stdio for your past Claude Code sessions. Tools:
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `search_sessions` | `query`, `project?`, `limit?` | best matching blocks across sessions, each with a session id and ref |
+| `list_sessions` | `project?`, `limit?` | the most recent sessions |
+| `session_digest` | `session`, `budget?` | a flashfold digest of one session |
+| `recall` | `session`, `ref?`, `query?`, `offset?`, `maxChars?` | part of a session word for word |
+
+The index is updated before each tool call, reading only transcripts that changed. `FLASHFOLD_CLAUDE_PROJECTS` and `FLASHFOLD_DB` set the defaults. In Python, `flashfold.mcp.Sessions` gives the same tools as methods.
+
 ## Command line
 
-`flashfold compact`, `flashfold recall` and `flashfold store`. Run `flashfold --help` or `flashfold <command> --help`. Also available as `python -m flashfold`.
+`flashfold compact`, `flashfold recall`, `flashfold store` and `flashfold mcp`. Run `flashfold --help` or `flashfold <command> --help`. Also available as `python -m flashfold`.

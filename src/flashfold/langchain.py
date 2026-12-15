@@ -162,6 +162,7 @@ class FoldMiddleware(AgentMiddleware):
 
     def _recall_tool(self, name: str) -> Any:
         chats = self._chats
+        profile = self._options.get("profile", "flashfold")
         human_text = self._human_text
 
         def run(
@@ -176,7 +177,7 @@ class FoldMiddleware(AgentMiddleware):
             if not messages:
                 return "Nothing to recall."
             req = {k: v for k, v in (("ref", ref), ("query", query), ("offset", offset), ("maxChars", maxChars)) if v is not None}
-            return recall(Archive(format="openai", messages=[chats.of(m) for m in messages]), req, human_text=human_text)
+            return recall(Archive(format="openai", messages=[chats.of(m) for m in messages]), req, human_text=human_text, profile=profile)
 
         run.__name__ = name
         run.__doc__ = DESCRIPTION

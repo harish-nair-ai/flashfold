@@ -10,6 +10,7 @@ went on to use after a compaction (bench/fit_names.py, dev split only).
 from __future__ import annotations
 
 import math
+import re
 from typing import Dict, List, Sequence, Tuple
 
 from ._memo import memo
@@ -53,13 +54,21 @@ def _path_key(p: str) -> Tuple[str, str]:
     return "p:" + short, (p if len(p) <= PATH_SHOW else "…/" + short)
 
 
+# Escaped newlines and tabs in JSON text ("\\nLean") would otherwise glue an "n" onto the next word.
+_ESCAPE = re.compile(r"\\[ntr]")
+
+
 @memo
 def _found(t: str) -> Tuple[Tuple[str, str, int], ...]:
     """The names in one text: (key, how it is shown, kind)."""
+    if "\\" in t:
+        t = _ESCAPE.sub(" ", t)
     out: List[Tuple[str, str, int]] = [("i:" + w, w, 0) for w in identifiers(t)]
     if "." in t:
         in_paths = set()
         for p in paths(t):
+            if "](" in p:  # a Markdown link: [text](url)
+                p = p[: p.index("](")]
             key, show = _path_key(p)
             if key:
                 out.append((key, show, 1))

@@ -4,7 +4,16 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+### Fixed
+- Names in the digest no longer pick up an `n` or `t` from escaped newlines and tabs in tool input JSON (`nLean` for `Lean`), and paths no longer run into Markdown link targets. Held-out results improve to 81.8% on recorded compactions (from 79.8%) and 91.7% at cut points (from 91.4%); the dev split improves too.
+
+- `recall` search ranks blocks that hold a query word as a whole word first, so `apply_rule_7` finds `apply_rule_7` before `apply_rule_79`. `profile="foldback"` keeps foldback's ranking.
+
 ### Added
+- `flashfold mcp`: an MCP server that lets Claude Code search and reread past sessions (`search_sessions`, `list_sessions`, `session_digest`, `recall`).
+- Help text for every command line option.
 - README rewritten in a standard layout, with an API reference, a benchmark page, runnable examples, a contributing guide, a code of conduct, a security policy, a citation file and issue templates.
 
 ## [0.1.0] - 2026-12-15
@@ -21,5 +30,6 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/c131f4e...HEAD
-[0.1.0]: https://github.com/harish-nair-ai/flashfold/commits/c131f4e
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/harish-nair-ai/flashfold/releases/tag/v0.1.0

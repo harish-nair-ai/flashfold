@@ -7,6 +7,7 @@
     flashfold store search runs.db "migration error" [--session my-session]
     flashfold store recall runs.db my-session --query "token"
     flashfold store list runs.db
+    flashfold mcp                                               (an MCP server for Claude Code)
 
 A history is a JSON list of messages (Anthropic, OpenAI chat or Responses
 format), a JSON lines file of messages, or a Claude Code transcript (.jsonl).
@@ -97,6 +98,14 @@ def _cmd_recall(a: argparse.Namespace) -> None:
     _write(recall(archive, _request(a)), None)
 
 
+def _cmd_mcp(a: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    from .mcp import Sessions, serve
+
+    serve(sessions=Sessions(root=Path(a.projects).expanduser() if a.projects else None, db=Path(a.db).expanduser() if a.db else None))
+
+
 def _cmd_store(a: argparse.Namespace) -> None:
     with Store(a.db) as s:
         if a.action == "save":
@@ -163,6 +172,11 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("db", help=db_help)
     x.add_argument("session")
     s.set_defaults(fn=_cmd_store)
+
+    m = sub.add_parser("mcp", help="an MCP server that searches and reads your past Claude Code sessions")
+    m.add_argument("--projects", help="the Claude Code projects folder (default ~/.claude/projects)")
+    m.add_argument("--db", help="where to keep the index (default ~/.cache/flashfold/claude-code.db)")
+    m.set_defaults(fn=_cmd_mcp)
     return ap
 
 

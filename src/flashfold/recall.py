@@ -5,6 +5,7 @@ from __future__ import annotations
 from ._jsmath import js_log
 
 import math
+import re
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from ._js import jre, trim
@@ -88,7 +89,11 @@ NEAR = 300
 _SPLIT = jre(r"[\s,;:!?\"'`()[\]{}<>]+")
 
 
-def _search(v: View, query: str, max_chars: int) -> str:
+def _whole_word(term: str) -> Any:
+    return re.compile(r"(?<![a-z0-9_])" + re.escape(term) + r"(?![a-z0-9_])")
+
+
+def _search(v: View, query: str, max_chars: int, exact_bonus: bool = True) -> str:
     q = trim(query.lower())
     terms = list(dict.fromkeys(t for t in _SPLIT.split(q) if len(t) >= 2))
     if not terms:
@@ -109,6 +114,9 @@ def _search(v: View, query: str, max_chars: int) -> str:
         df = sum(1 for f in firsts if f[ti] != -1)
         weight.append(0.0 if df == 0 else js_log(1 + len(blocks) / df))
     order = sorted(range(len(terms)), key=lambda ti: -weight[ti])
+    # flashfold: a block that has a term as a whole word ("apply_rule_7") beats one that
+    # only has it inside a longer word ("apply_rule_79"). foldback ranks both the same.
+    exact = [_whole_word(t) for t in terms] if exact_bonus else None
     hits: List[tuple] = []
     for k, (mi, bi, lower) in enumerate(blocks):
         f = firsts[k]
@@ -143,7 +151,16 @@ def _search(v: View, query: str, max_chars: int) -> str:
         phrase = lower.find(q) if len(terms) > 1 else -1
         if phrase != -1:
             pos = phrase
-        hits.append((best + 0.25 * whole + (2 * whole if phrase != -1 else 0), mi, bi, pos))
+        bonus = 0.0
+        if exact is not None:
+            for ti in range(len(terms)):
+                if f[ti] != -1:
+                    m_ = exact[ti].search(lower, f[ti])
+                    if m_ is not None:
+                        bonus += weight[ti]
+                        if ti == order[0] and phrase == -1:
+                            pos = m_.start()
+        hits.append((best + 0.25 * whole + (2 * whole if phrase != -1 else 0) + bonus, mi, bi, pos))
     if not hits:
         return f'Nothing in the archive matches "{query}".'
     hits.sort(key=lambda h: (-h[0], -h[1], -h[2]))
@@ -187,6 +204,7 @@ def recall(
     offset: Optional[int] = None,
     max_chars: Optional[int] = None,
     human_text: Optional[Callable[[str], str]] = None,
+    profile: str = "flashfold",
 ) -> str:
     """Read back what compaction cut.
 
@@ -195,6 +213,9 @@ def recall(
     ``query``, ``offset``, ``max_chars``/``maxChars``). A bare string is read
     as a ref when it looks like one and as a query otherwise. Returns plain
     text for the model to read; it never raises on bad input.
+
+    With the default ``profile="flashfold"``, a search ranks blocks that hold a
+    query word as a whole word first; ``profile="foldback"`` ranks exactly as foldback.
     """
     req: Dict[str, Any] = {}
     if isinstance(request, str):
@@ -256,7 +277,7 @@ def recall(
 
     qy = req.get("query")
     if isinstance(qy, str) and len(trim(qy)) > 0:
-        return _search(v, qy, max_c)
+        return _search(v, qy, max_c, exact_bonus=profile != "foldback")
     return "Give a ref from the digest (t12, m340 or m340.2) or a search query."
 
 

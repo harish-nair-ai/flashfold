@@ -152,8 +152,8 @@ def run_case(c: Dict[str, Any]) -> Dict[str, Any]:
     r["incremental"] = safe(incremental)
     if "archive" in box:
         a = box["archive"]
-        r["recall"] = [safe(lambda ref=ref: recall(a, {"ref": ref, "offset": c["offset"], "maxChars": 900})) for ref in c["refs"]]
-        r["query"] = [safe(lambda q=q: recall(a, {"query": q, "maxChars": 1500})) for q in c["queries"]]
+        r["recall"] = [safe(lambda ref=ref: recall(a, {"ref": ref, "offset": c["offset"], "maxChars": 900}, profile="foldback")) for ref in c["refs"]]
+        r["query"] = [safe(lambda q=q: recall(a, {"query": q, "maxChars": 1500}, profile="foldback")) for q in c["queries"]]
         r["brief"] = safe(
             lambda: [
                 rebrief(a, c["brief_msg"], max_tokens=300, tag="foldback"),

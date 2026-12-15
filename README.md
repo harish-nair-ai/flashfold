@@ -30,10 +30,14 @@ When an agent's conversation outgrows the model's context window, most framework
 
 **flashfold does the same job with plain code.** The latest messages stay word for word, everything older becomes a compact digest, and nothing is thrown away: the agent can read any of it back with a `recall` tool.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/harish-nair-ai/flashfold/main/docs/assets/results.svg" alt="Names the agent needed later, still in context: flashfold 81.8% in 79 ms, foldback 50.6%, the model's own summary 34.4% in 68.6 s, last N tokens 25.5%" width="720">
+</p>
+
 |  | flashfold | Model's own summary |
 |---|:---:|:---:|
-| Time to compact | **76 ms** | 68.6 s |
-| Names the agent needed later, still in context | **79.8%** | 34.4% |
+| Time to compact | **79 ms** | 68.6 s |
+| Names the agent needed later, still in context | **81.8%** | 34.4% |
 | Cost | **free** | a model call over the whole chat |
 | Same input gives the same output | **yes** | no |
 | Can read back what was cut | **yes** | no |
@@ -62,11 +66,12 @@ When an agent's conversation outgrows the model's context window, most framework
 
 ## Features
 
-- ⚡ **Fast.** About 76 ms for a full compaction, and about 1 ms per turn between folds.
+- ⚡ **Fast.** About 79 ms for a full compaction, and about 1 ms per turn between folds.
 - 🎯 **Keeps what matters.** A ranking fitted on real sessions keeps the paths, file names and code names the agent goes on to use.
 - 🔁 **Lossless.** Every folded message stays in an archive the model can search and read back.
 - 💾 **Prompt cache friendly.** It folds at fixed points, so the start of each request stays the same between folds.
 - 🧩 **Works with what you have.** Anthropic, OpenAI Chat Completions and OpenAI Responses messages, Claude Code transcripts, LangChain 1.x and the OpenAI Agents SDK.
+- 🔌 **Claude Code memory.** `flashfold mcp` lets Claude Code search and reread every past session on your machine.
 - 🗄️ **Built-in store.** Save archives to SQLite and search across every session.
 - 🖥️ **Command line tool** for compacting, recalling and searching.
 - 📦 **Zero dependencies**, fully typed, Python 3.10 to 3.13.
@@ -182,6 +187,20 @@ print(compact(history, budget=8_000).digest)
 ## Integrations
 
 <details open>
+<summary><b>Claude Code (MCP server)</b></summary>
+
+Give Claude Code a memory of every past session on your machine:
+
+```bash
+claude mcp add flashfold -- flashfold mcp
+```
+
+Claude Code then has four tools: `search_sessions` (full-text search across past sessions), `list_sessions`, `session_digest` (a flashfold digest of one session) and `recall` (read any part of a session word for word). The server indexes `~/.claude/projects` into `~/.cache/flashfold/claude-code.db`, only reads the transcripts, and updates the index as sessions change. It makes no network calls.
+
+Ask things like *"How did we fix the migration error last week?"* or *"Which session touched `parseConfig`?"*.
+</details>
+
+<details>
 <summary><b>Anthropic SDK</b></summary>
 
 ```python
@@ -277,6 +296,9 @@ flashfold compact history.json --budget 8000 --out folded.json --archive run.arc
 flashfold recall run.archive.gz --query "parseConfig"
 flashfold recall run.archive.gz --ref m340
 
+# an MCP server over your past Claude Code sessions
+flashfold mcp
+
 # a SQLite store of archives
 flashfold store save runs.db my-session history.json
 flashfold store search runs.db "migration error"
@@ -330,18 +352,18 @@ Each case is a point where a real Claude Code session was compacted. The score i
 
 | Held-out test | flashfold | foldback | Model's summary | Last N tokens |
 |---|:---:|:---:|:---:|:---:|
-| 135 recorded compactions (247 items) | **79.8%** | 50.6% | 34.4% | 25.5% |
-| 1,174 cut points in long sessions (17,135 items) | **91.4%** | 71.5% | n/a | 58.3% |
-| A different kind of agent: math research (278 items) | **74.8%** | 52.2% | n/a | 45.0% |
-| Median time per compaction | 76 ms | 66 ms | 68.6 s | 2 ms |
+| 135 recorded compactions (247 items) | **81.8%** | 50.6% | 34.4% | 25.5% |
+| 1,174 cut points in long sessions (17,135 items) | **91.7%** | 71.5% | n/a | 58.3% |
+| A different kind of agent: math research (278 items) | **75.2%** | 52.2% | n/a | 45.0% |
+| Median time per compaction | 79 ms | 65 ms | 68.6 s | 2 ms |
 
-By kind, on recorded compactions flashfold keeps 84% of file names (foldback 60%), 83% of code names (61%) and 72% of paths (29.5%).
+By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%), 84% of code names (61%) and 73% of paths (29.5%).
 
 **Known limits**
 
 - These numbers measure what the compacted context *contains*, not how well a model answers from it. [`bench/live.py`](bench/live.py) runs that question-and-answer test with your own API key; it hasn't been run for this release.
 - 148 of the 150 recorded sessions come from one project of small coding exercises. The math research row is the check on that.
-- flashfold keeps fewer URLs than foldback (24% against 29%, on only 17 URLs) and is about 15% slower.
+- flashfold keeps fewer URLs than foldback (24% against 29%, on only 17 URLs) and is about 20% slower.
 
 Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -358,6 +380,7 @@ Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchm
 | SQLite store with search | ✅ | ❌ | ❌ | ❌ |
 | LangChain and OpenAI Agents adapters | ✅ | ❌ | varies | varies |
 | Command line tool | ✅ | ❌ | ❌ | ❌ |
+| MCP server for past Claude Code sessions | ✅ | ❌ | ❌ | ❌ |
 
 ## FAQ
 
@@ -382,7 +405,7 @@ Anthropic Messages, OpenAI Chat Completions and OpenAI Responses, detected autom
 <details>
 <summary><b>How accurate is the token count?</b></summary>
 
-By default flashfold estimates about 3 characters per token, which errs on the safe side. For exact counts pass `count_tokens=flashfold.tiktoken_counter()` (needs `tiktoken`) or any function that takes a string and returns a number.
+By default flashfold estimates about 3 characters per token, which errs on the safe side. For exact counts pass `count_tokens=flashfold.tiktoken_counter()` (needs `tiktoken`, which downloads its encoding file the first time it runs) or any function that takes a string and returns a number.
 </details>
 
 <details>
@@ -403,7 +426,7 @@ No. flashfold runs locally, makes no network calls and has no dependencies. Only
 - [ ] Publish live question-and-answer results from `bench/live.py`
 - [ ] Add more varied public sessions to the benchmark
 - [ ] Keep more URLs
-- [ ] Rank `recall` search results by exact name first
+- [ ] Hook into Claude Code's own compaction
 
 Ideas and requests are welcome in [issues](https://github.com/harish-nair-ai/flashfold/issues).
 

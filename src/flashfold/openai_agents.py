@@ -127,6 +127,7 @@ class Flashfold:
 
     def _recall_tool(self, name: str) -> FunctionTool:
         human_text = self._human_text
+        profile = self._options.get("profile", "flashfold")
 
         async def invoke(ctx: Any, args: str) -> str:
             turn = _TURN.get()
@@ -138,7 +139,7 @@ class Flashfold:
                 req = json.loads(args) if args else {}
             except ValueError:
                 req = {}
-            return recall(turn.archive, req if isinstance(req, dict) else {}, human_text=human_text)
+            return recall(turn.archive, req if isinstance(req, dict) else {}, human_text=human_text, profile=profile)
 
         params = {"type": "object", "properties": dict(SCHEMA["properties"]), "required": [], "additionalProperties": True}
         return FunctionTool(
