@@ -432,7 +432,7 @@ def scene_how(c, t, T):
     # timer pill
     ta = p(t, 3.7, 4.2)
     if ta > 0:
-        lab = "79 ms · no model call"
+        lab = "79 milliseconds · no model call"
         pw = tw(c, lab, 26, "sans", 600) + 76
         px, py = dx + dw - 40 - pw, dy + dh - 84
         fill_rrect(c, px, py, pw, 52, 26, mix(PANEL2, AMBER, 0.08), ta)
@@ -442,11 +442,13 @@ def scene_how(c, t, T):
 
 
 # ---------------------------------------------------------------- scene 6: the race
-def lane(c, y, label, sub, col, prog, timer, alpha, done=False, glowing=False):
+def lane(c, y, label, sub, col, prog, timer, alpha, done=False, glowing=False, note=""):
     x, w = 260, 1400
     text(c, label, x, y, 40, "display", 600, TEXT, alpha)
     text(c, sub, x, y + 38, 22, "sans", 500, MUTED, alpha)
     text(c, timer, x + w, y + 4, 64, "display", 700, col, alpha, align="right", tracking=-1.5)
+    if note:
+        text(c, note, x + w, y + 38, 22, "sans", 600, col, alpha, align="right")
     by = y + 64
     fill_rrect(c, x, by, w, 26, 13, PANEL2, alpha)
 
@@ -470,7 +472,8 @@ def scene_race(c, t, T):
     fms = int(79 * fp)
     # model crawls, time-lapsed
     mp = p(t, go, 5.0, lambda v: v)
-    lane(c, 330, "flashfold", "rule based, on your CPU", PURPLE, fp, f"{fms} ms", a, done=fp >= 1, glowing=fp >= 1)
+    lane(c, 330, "flashfold", "rule based, on your CPU", PURPLE, fp, f"{0.079 * fp:.3f} s", a, done=fp >= 1,
+         glowing=fp >= 1, note="79 milliseconds" if fp >= 1 else "")
     lane(c, 560, "The model's own summary", "an LLM call over the whole conversation", ORANGE,
          e_inout3(mp) if mp < 1 else 1, f"{68.6 * e_inout3(mp):.1f} s", a, done=mp >= 1)
     ta = a * (0.55 + 0.45 * math.sin(t * 6) ** 2) * (1 - p(t, 4.9, 5.2))
@@ -489,7 +492,7 @@ def scene_race(c, t, T):
         def big(cc):
             text(cc, "about 870× faster", W / 2, 900 + (1 - va) * 30, 96, "display", 800, PURPLE, va, align="center", tracking=-2)
         glow(c, big, 30, 0.45)
-        text(c, "and it costs nothing to run", W / 2, 965 + (1 - va) * 20, 30, "sans", 500, MUTED, p(t, 5.5, 6.0), align="center")
+        text(c, "68.6 s ÷ 0.079 s ≈ 868, and it costs nothing to run", W / 2, 965 + (1 - va) * 20, 30, "sans", 500, MUTED, p(t, 5.5, 6.0), align="center")
 
 
 # ---------------------------------------------------------------- scene 7: results
