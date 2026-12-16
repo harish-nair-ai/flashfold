@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "flashfold"
 version = "0.1.1"
-description = "Compact long AI agent conversations in milliseconds, without calling a model. Inspired by foldback."
+description = "Compact long AI agent conversations in milliseconds, without calling a model."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

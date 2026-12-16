@@ -54,7 +54,7 @@ Even with a 1M token window, every turn re-sends the whole history: you pay for 
 
 <sub>Median over 135 real Claude Code compactions held out from tuning. See <a href="#benchmarks">Benchmarks</a>.</sub>
 
-> flashfold is inspired by [foldback](https://github.com/parratt-labs/foldback) by parratt-labs and builds on its design. See [Acknowledgements](#acknowledgements).
+> Inspired by [foldback](https://github.com/parratt-labs/foldback). See [Acknowledgements](#acknowledgements).
 
 ## Table of contents
 
