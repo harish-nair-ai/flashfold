@@ -1,0 +1,5 @@
+# What the source distribution carries beyond the package itself, so its tests run.
+include pytest.ini CHANGELOG.md CITATION.cff
+graft tests
+graft verify
+global-exclude __pycache__ *.py[cod]

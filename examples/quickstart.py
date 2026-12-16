@@ -1,6 +1,6 @@
 """Fold a long agent session and read back what was folded. No API key needed.
 
-    pip install git+https://github.com/harish-nair-ai/flashfold
+    pip install flashfold
     python examples/quickstart.py
 """
 

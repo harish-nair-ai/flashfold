@@ -9,19 +9,20 @@
 
 <p align="center">
   <a href="https://github.com/harish-nair-ai/flashfold/actions/workflows/test.yml"><img src="https://github.com/harish-nair-ai/flashfold/actions/workflows/test.yml/badge.svg" alt="tests"></a>
+  <a href="https://pypi.org/project/flashfold/"><img src="https://img.shields.io/pypi/v/flashfold" alt="PyPI version"></a>
   <img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue" alt="python 3.10 to 3.13">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
   <img src="https://img.shields.io/badge/typed-yes-blue" alt="typed">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#integrations">Integrations</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
-  <a href="docs/api.md">API reference</a> ·
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/main/docs/api.md">API reference</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -88,16 +89,18 @@ When an agent's conversation outgrows the model's context window, most framework
 ## Installation
 
 ```bash
-pip install git+https://github.com/harish-nair-ai/flashfold
+pip install flashfold
 ```
 
 With extras:
 
 ```bash
-pip install "flashfold[langchain] @ git+https://github.com/harish-nair-ai/flashfold"       # LangChain 1.x
-pip install "flashfold[openai-agents] @ git+https://github.com/harish-nair-ai/flashfold"   # OpenAI Agents SDK
-pip install "flashfold[tiktoken] @ git+https://github.com/harish-nair-ai/flashfold"        # exact token counts
+pip install "flashfold[langchain]"       # LangChain 1.x
+pip install "flashfold[openai-agents]"   # OpenAI Agents SDK
+pip install "flashfold[tiktoken]"        # exact token counts
 ```
+
+To try the latest unreleased code: `pip install git+https://github.com/harish-nair-ai/flashfold`.
 
 ## Quickstart
 
@@ -115,7 +118,7 @@ That's the whole change. Until the history reaches 70% of the window, `result.me
 
 Keep appending to your own `history`, never to `result.messages`. flashfold rebuilds from the full history each time and caches its work, so this stays fast.
 
-**Try it without an API key:** [`examples/quickstart.py`](examples/quickstart.py) folds a made-up 160,000 token coding session for a 32k model.
+**Try it without an API key:** [`examples/quickstart.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/quickstart.py) folds a made-up 160,000 token coding session for a 32k model.
 
 ```text
 302 messages in, 16 out, about 11,557 tokens
@@ -232,7 +235,7 @@ while True:
     ]})
 ```
 
-Full runnable version: [`examples/anthropic_agent.py`](examples/anthropic_agent.py).
+Full runnable version: [`examples/anthropic_agent.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/anthropic_agent.py).
 </details>
 
 <details>
@@ -259,7 +262,7 @@ while True:
         history.append({"role": "tool", "tool_call_id": call.id, "content": out})
 ```
 
-Full runnable version: [`examples/openai_agent.py`](examples/openai_agent.py).
+Full runnable version: [`examples/openai_agent.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/openai_agent.py).
 </details>
 
 <details>
@@ -272,7 +275,7 @@ from flashfold.langchain import FoldMiddleware
 agent = create_agent(model, tools=tools, middleware=[FoldMiddleware(window=200_000)])
 ```
 
-The middleware folds what each model call is sent and adds the `recall` tool. The agent's state, and whatever your checkpointer saves, keep every message. Example: [`examples/langchain_agent.py`](examples/langchain_agent.py).
+The middleware folds what each model call is sent and adds the `recall` tool. The agent's state, and whatever your checkpointer saves, keep every message. Example: [`examples/langchain_agent.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/langchain_agent.py).
 </details>
 
 <details>
@@ -288,7 +291,7 @@ agent = Agent(name="coder", instructions="...", tools=[*tools, ff.recall])
 result = await ff.run(agent, "Fix the failing tests", session=session)   # or ff.run_sync(...)
 ```
 
-`Flashfold` folds each model call's input through the SDK's `call_model_input_filter` and adds the `recall` tool. Your session keeps every item. Example: [`examples/openai_agents_sdk.py`](examples/openai_agents_sdk.py).
+`Flashfold` folds each model call's input through the SDK's `call_model_input_filter` and adds the `recall` tool. Your session keeps every item. Example: [`examples/openai_agents_sdk.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/openai_agents_sdk.py).
 </details>
 
 ## Command line
@@ -329,7 +332,7 @@ Input can be a JSON list of messages, JSON lines, a Claude Code transcript, or `
 | `cache` | shared | a `FoldCache`, if you want one per agent |
 | `profile` | `"flashfold"` | `"foldback"` gives output identical to foldback v0.3.1 |
 
-`compact(...)` takes `budget` (default `8_000`), `tail_share`, `archive`, `force`, and the same `count_tokens`, `recall_tool_name` and `profile`. Every option is in the [API reference](docs/api.md).
+`compact(...)` takes `budget` (default `8_000`), `tail_share`, `archive`, `force`, and the same `count_tokens`, `recall_tool_name` and `profile`. Every option is in the [API reference](https://github.com/harish-nair-ai/flashfold/blob/main/docs/api.md).
 
 ## How it works
 
@@ -369,11 +372,11 @@ By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%
 
 **Known limits**
 
-- These numbers measure what the compacted context *contains*, not how well a model answers from it. [`bench/live.py`](bench/live.py) runs that question-and-answer test with your own API key; it hasn't been run for this release.
+- These numbers measure what the compacted context *contains*, not how well a model answers from it. [`bench/live.py`](https://github.com/harish-nair-ai/flashfold/blob/main/bench/live.py) runs that question-and-answer test with your own API key; it hasn't been run for this release.
 - 148 of the 150 recorded sessions come from one project of small coding exercises. The math research row is the check on that.
 - flashfold keeps fewer URLs than foldback (24% against 29%, on only 17 URLs) and is about 20% slower.
 
-Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchmarks.md).
+Full method, data sources and how to reproduce: [docs/benchmarks.md](https://github.com/harish-nair-ai/flashfold/blob/main/docs/benchmarks.md).
 
 ## Comparison
 
@@ -440,14 +443,14 @@ Ideas and requests are welcome in [issues](https://github.com/harish-nair-ai/fla
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and how to rerun the benchmark. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues as described in [SECURITY.md](SECURITY.md).
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/harish-nair-ai/flashfold/blob/main/CONTRIBUTING.md) for setup, tests and how to rerun the benchmark. Please follow the [Code of Conduct](https://github.com/harish-nair-ai/flashfold/blob/main/CODE_OF_CONDUCT.md), and report security issues as described in [SECURITY.md](https://github.com/harish-nair-ai/flashfold/blob/main/SECURITY.md).
 
 ## Acknowledgements
 
-flashfold builds on the ideas, the digest design, the line scoring model and the benchmark of [foldback](https://github.com/parratt-labs/foldback) by parratt-labs (MIT). Its copyright notice is kept in [LICENSE](LICENSE). Thank you to its authors, and to the authors of the public transcripts used in the benchmark: [marcoemrich/agentic_coding_lab](https://github.com/marcoemrich/agentic_coding_lab) and [ryantuck/erdos-ai](https://github.com/ryantuck/erdos-ai).
+flashfold builds on the ideas, the digest design, the line scoring model and the benchmark of [foldback](https://github.com/parratt-labs/foldback) by parratt-labs (MIT). Its copyright notice is kept in [LICENSE](https://github.com/harish-nair-ai/flashfold/blob/main/LICENSE). Thank you to its authors, and to the authors of the public transcripts used in the benchmark: [marcoemrich/agentic_coding_lab](https://github.com/marcoemrich/agentic_coding_lab) and [ryantuck/erdos-ai](https://github.com/ryantuck/erdos-ai).
 
-If you use flashfold in research, see [CITATION.cff](CITATION.cff).
+If you use flashfold in research, see [CITATION.cff](https://github.com/harish-nair-ai/flashfold/blob/main/CITATION.cff).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/harish-nair-ai/flashfold/blob/main/LICENSE)
