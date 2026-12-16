@@ -1,6 +1,6 @@
 """A small coding agent on the Anthropic API, with flashfold keeping the history in budget.
 
-    pip install anthropic "flashfold @ git+https://github.com/harish-nair-ai/flashfold"
+    pip install anthropic flashfold
     export ANTHROPIC_API_KEY=...
     python examples/anthropic_agent.py "Explain what src/flashfold/fold.py does"
 

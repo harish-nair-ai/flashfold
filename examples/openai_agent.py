@@ -1,6 +1,6 @@
 """A small coding agent on OpenAI Chat Completions, with flashfold keeping the history in budget.
 
-    pip install openai "flashfold @ git+https://github.com/harish-nair-ai/flashfold"
+    pip install openai flashfold
     export OPENAI_API_KEY=...
     python examples/openai_agent.py "Explain what src/flashfold/fold.py does"
 

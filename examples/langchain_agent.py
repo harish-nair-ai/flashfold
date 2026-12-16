@@ -1,6 +1,6 @@
 """A LangChain 1.x agent with flashfold folding what each model call is sent.
 
-    pip install langchain-openai "flashfold[langchain] @ git+https://github.com/harish-nair-ai/flashfold"
+    pip install langchain-openai "flashfold[langchain]"
     export OPENAI_API_KEY=...
     python examples/langchain_agent.py
 
