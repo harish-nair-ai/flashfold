@@ -5,6 +5,7 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- `bench/cost.py` and a "Cost on 1M-context models" section in the README and docs: folding an 800k token session at `window=200_000` sends about 3.9x fewer input tokens.
 - A launch video and an animated preview at the top of the README. Both live on the `media` branch, so installing from GitHub doesn't download them.
 
 ## [0.1.1] - 2026-12-16

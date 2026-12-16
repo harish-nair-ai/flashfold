@@ -49,6 +49,18 @@ Simulating an agent that calls `fold` every turn on a 1,056 message session:
 | 32k | 0.96 ms | 203 ms | 6.06 ms |
 | 128k | 1.18 ms | 238 ms | n/a |
 
+## Cost on 1M-context models
+
+[`bench/cost.py`](../bench/cost.py) models the input tokens a long session sends. Each step adds 2,000 tokens and re-sends the whole request, for 400 steps (an 800k token session).
+
+| Setting | Input tokens over 400 requests | Average per request |
+|---|:---:|:---:|
+| No folding | 160.4M | about 401k |
+| `fold(window=400_000)` | 76.2M | about 191k |
+| `fold(window=200_000)` | 41.05M | about 103k |
+
+This is arithmetic, not a measured bill, and it does not measure answer quality. Prompt caching lowers the price of re-sent tokens but does not remove it, and does not remove the time it adds to the first token. flashfold holds each fold steady, so the start of each request stays cacheable between folds.
+
 ## What is not better
 
 - **URLs.** flashfold keeps 23.5% of the URLs at cut points against foldback's 29.4%. There are only 17 such URLs, too few to tune on.

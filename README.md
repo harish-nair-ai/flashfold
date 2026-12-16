@@ -36,6 +36,8 @@
 
 When an agent's conversation outgrows the model's context window, most frameworks ask the model to summarize it. That takes about a minute, costs a full pass over the context, and drops the file paths and function names the agent needs a few steps later.
 
+Even with a 1M token window, every turn re-sends the whole history: you pay for it on each request, the first token comes later, and models attend less well to details buried deep in a long context. Folding an 800k token session down to a 200k window sends [about 3.9x fewer input tokens](#cost-on-1m-context-models).
+
 **flashfold does the same job with plain code.** The latest messages stay word for word, everything older becomes a compact digest, and nothing is thrown away: the agent can read any of it back with a `recall` tool.
 
 <p align="center">
@@ -112,6 +114,8 @@ response = client.messages.create(model=MODEL, max_tokens=4096, messages=result.
 ```
 
 That's the whole change. Until the history reaches 70% of the window, `result.messages` is your history unchanged. After that, older messages are folded into a digest and the request drops to about 40% of the window.
+
+On a 1M context model you can still pass a smaller `window`, such as `200_000`, to cap what each request costs. flashfold folds as if the window were that size.
 
 Keep appending to your own `history`, never to `result.messages`. flashfold rebuilds from the full history each time and caches its work, so this stays fast.
 
@@ -373,6 +377,12 @@ By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%
 - 148 of the 150 recorded sessions come from one project of small coding exercises. The math research row is the check on that.
 - flashfold keeps fewer URLs than foldback (24% against 29%, on only 17 URLs) and is about 20% slower.
 
+### Cost on 1M-context models
+
+A long agent session that adds 2,000 tokens a step for 400 steps ends at 800k tokens, which fits a 1M window. Without folding, the 400 requests send 160.4M input tokens in total. With `fold(history, window=200_000)` they send 41.05M, about 3.9x fewer, and each request averages about 103k tokens instead of about 400k. With `window=400_000` the saving is about 2.1x.
+
+This is an arithmetic model, not a measured bill: run [`bench/cost.py`](bench/cost.py) with your own step size and window. Prompt caching makes re-sent tokens cheaper, but they still bill and still add time to the first token. flashfold keeps each request's start the same between folds, so caching still works with it.
+
 Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Comparison
@@ -396,6 +406,12 @@ Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchm
 <summary><b>Does the model lose anything when a conversation is folded?</b></summary>
 
 Nothing is deleted. Every original message is in the archive, and the digest points at it with refs like `[m340]`. When the model needs an exact detail, it calls `recall` and gets the original text back.
+</details>
+
+<details>
+<summary><b>My model has a 1M token window. Do I still need this?</b></summary>
+
+Not to stay under the limit, but it still helps. Every turn re-sends the whole history, so a long session on a 1M model costs more and answers slower with each step, and details far back are easier for the model to miss. Folding at a smaller `window`, such as `200_000`, sends about 3.9x fewer input tokens over an 800k token session (see [Cost on 1M-context models](#cost-on-1m-context-models)), and `recall` brings back anything the agent needs from what was folded.
 </details>
 
 <details>
