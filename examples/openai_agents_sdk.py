@@ -1,6 +1,6 @@
 """An OpenAI Agents SDK agent with flashfold folding each model call's input.
 
-    pip install "flashfold[openai-agents] @ git+https://github.com/harish-nair-ai/flashfold"
+    pip install "flashfold[openai-agents]"
     export OPENAI_API_KEY=...
     python examples/openai_agents_sdk.py
 """

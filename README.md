@@ -9,19 +9,20 @@
 
 <p align="center">
   <a href="https://github.com/harish-nair-ai/flashfold/actions/workflows/test.yml"><img src="https://github.com/harish-nair-ai/flashfold/actions/workflows/test.yml/badge.svg" alt="tests"></a>
+  <a href="https://pypi.org/project/flashfold/"><img src="https://img.shields.io/pypi/v/flashfold" alt="PyPI version"></a>
   <img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue" alt="python 3.10 to 3.13">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
   <img src="https://img.shields.io/badge/typed-yes-blue" alt="typed">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#integrations">Integrations</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
-  <a href="docs/api.md">API reference</a> ·
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/main/docs/api.md">API reference</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/harish-nair-ai/flashfold/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -90,20 +91,22 @@ Even with a 1M token window, every turn re-sends the whole history: you pay for 
 ## Installation
 
 ```bash
-pip install git+https://github.com/harish-nair-ai/flashfold
+pip install flashfold
 ```
 
 With extras:
 
 ```bash
-pip install "flashfold[langchain] @ git+https://github.com/harish-nair-ai/flashfold"       # LangChain 1.x
-pip install "flashfold[openai-agents] @ git+https://github.com/harish-nair-ai/flashfold"   # OpenAI Agents SDK
-pip install "flashfold[tiktoken] @ git+https://github.com/harish-nair-ai/flashfold"        # exact token counts
+pip install "flashfold[langchain]"       # LangChain 1.x
+pip install "flashfold[openai-agents]"   # OpenAI Agents SDK
+pip install "flashfold[tiktoken]"        # exact token counts
 ```
+
+To try the latest unreleased code: `pip install git+https://github.com/harish-nair-ai/flashfold`.
 
 ## Quickstart
 
-Call `fold` before every model call, with your full history:
+Call `fold` before every model call, with your full history (`history` is your list of messages, `client` your Anthropic or OpenAI client):
 
 ```python
 from flashfold import fold
@@ -119,7 +122,7 @@ On a 1M context model you can still pass a smaller `window`, such as `200_000`, 
 
 Keep appending to your own `history`, never to `result.messages`. flashfold rebuilds from the full history each time and caches its work, so this stays fast.
 
-**Try it without an API key:** [`examples/quickstart.py`](examples/quickstart.py) folds a made-up 160,000 token coding session for a 32k model.
+**Try it without an API key:** [`examples/quickstart.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/quickstart.py) folds a made-up 160,000 token coding session for a 32k model.
 
 ```text
 302 messages in, 16 out, about 11,557 tokens
@@ -190,9 +193,10 @@ Safe to share between threads, and it survives restarts.
 ### Read Claude Code transcripts
 
 ```python
+from pathlib import Path
 from flashfold import compact, read_claude_code
 
-history = read_claude_code("~/.claude/projects/my-project/<session>.jsonl")
+history = read_claude_code(Path("~/.claude/projects/my-project/<session>.jsonl").expanduser())
 print(compact(history, budget=8_000).digest)
 ```
 
@@ -204,8 +208,11 @@ print(compact(history, budget=8_000).digest)
 Give Claude Code a memory of every past session on your machine:
 
 ```bash
-claude mcp add flashfold -- flashfold mcp
+uv tool install flashfold          # or: pipx install flashfold
+claude mcp add --scope user flashfold -- flashfold mcp
 ```
+
+Claude Code starts `flashfold mcp` itself, so the `flashfold` command has to be on your `PATH` outside any virtualenv. `--scope user` makes it available in every project, not only the folder you ran the command in.
 
 Claude Code then has four tools: `search_sessions` (full-text search across past sessions), `list_sessions`, `session_digest` (a flashfold digest of one session) and `recall` (read any part of a session word for word). The server indexes `~/.claude/projects` into `~/.cache/flashfold/claude-code.db`, only reads the transcripts, and updates the index as sessions change. It makes no network calls.
 
@@ -236,7 +243,7 @@ while True:
     ]})
 ```
 
-Full runnable version: [`examples/anthropic_agent.py`](examples/anthropic_agent.py).
+Full runnable version: [`examples/anthropic_agent.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/anthropic_agent.py).
 </details>
 
 <details>
@@ -263,7 +270,7 @@ while True:
         history.append({"role": "tool", "tool_call_id": call.id, "content": out})
 ```
 
-Full runnable version: [`examples/openai_agent.py`](examples/openai_agent.py).
+Full runnable version: [`examples/openai_agent.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/openai_agent.py).
 </details>
 
 <details>
@@ -276,23 +283,24 @@ from flashfold.langchain import FoldMiddleware
 agent = create_agent(model, tools=tools, middleware=[FoldMiddleware(window=200_000)])
 ```
 
-The middleware folds what each model call is sent and adds the `recall` tool. The agent's state, and whatever your checkpointer saves, keep every message. Example: [`examples/langchain_agent.py`](examples/langchain_agent.py).
+The middleware folds what each model call is sent and adds the `recall` tool. The agent's state, and whatever your checkpointer saves, keep every message. Example: [`examples/langchain_agent.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/langchain_agent.py).
 </details>
 
 <details>
 <summary><b>OpenAI Agents SDK</b></summary>
 
 ```python
-from agents import Agent
+from agents import Agent, SQLiteSession
 from flashfold.openai_agents import Flashfold
 
 ff = Flashfold(window=400_000)
+session = SQLiteSession("my-run")   # any Agents SDK session; it keeps every item
 agent = Agent(name="coder", instructions="...", tools=[*tools, ff.recall])
 
 result = await ff.run(agent, "Fix the failing tests", session=session)   # or ff.run_sync(...)
 ```
 
-`Flashfold` folds each model call's input through the SDK's `call_model_input_filter` and adds the `recall` tool. Your session keeps every item. Example: [`examples/openai_agents_sdk.py`](examples/openai_agents_sdk.py).
+`Flashfold` folds each model call's input through the SDK's `call_model_input_filter` and adds the `recall` tool. Your session keeps every item. Example: [`examples/openai_agents_sdk.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/openai_agents_sdk.py).
 </details>
 
 ## Command line
@@ -333,7 +341,7 @@ Input can be a JSON list of messages, JSON lines, a Claude Code transcript, or `
 | `cache` | shared | a `FoldCache`, if you want one per agent |
 | `profile` | `"flashfold"` | `"foldback"` gives output identical to foldback v0.3.1 |
 
-`compact(...)` takes `budget` (default `8_000`), `tail_share`, `archive`, `force`, and the same `count_tokens`, `recall_tool_name` and `profile`. Every option is in the [API reference](docs/api.md).
+`compact(...)` takes `budget` (default `8_000`), `tail_share`, `archive`, `force`, and the same `count_tokens`, `recall_tool_name` and `profile`. Every option is in the [API reference](https://github.com/harish-nair-ai/flashfold/blob/main/docs/api.md).
 
 ## How it works
 
@@ -373,7 +381,7 @@ By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%
 
 **Known limits**
 
-- These numbers measure what the compacted context *contains*, not how well a model answers from it. [`bench/live.py`](bench/live.py) runs that question-and-answer test with your own API key; it hasn't been run for this release.
+- These numbers measure what the compacted context *contains*, not how well a model answers from it. [`bench/live.py`](https://github.com/harish-nair-ai/flashfold/blob/main/bench/live.py) runs that question-and-answer test with your own API key; it hasn't been run for this release.
 - 148 of the 150 recorded sessions come from one project of small coding exercises. The math research row is the check on that.
 - flashfold keeps fewer URLs than foldback (24% against 29%, on only 17 URLs) and is about 20% slower.
 
@@ -381,9 +389,9 @@ By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%
 
 A long agent session that adds 2,000 tokens a step for 400 steps ends at 800k tokens, which fits a 1M window. Without folding, the 400 requests send 160.4M input tokens in total. With `fold(history, window=200_000)` they send 41.05M, about 3.9x fewer, and each request averages about 103k tokens instead of about 400k. With `window=400_000` the saving is about 2.1x.
 
-This is an arithmetic model, not a measured bill: run [`bench/cost.py`](bench/cost.py) with your own step size and window. Prompt caching makes re-sent tokens cheaper, but they still bill and still add time to the first token. flashfold keeps each request's start the same between folds, so caching still works with it.
+This is an arithmetic model, not a measured bill: run [`bench/cost.py`](https://github.com/harish-nair-ai/flashfold/blob/main/bench/cost.py) with your own step size and window. Prompt caching makes re-sent tokens cheaper, but they still bill and still add time to the first token. flashfold keeps each request's start the same between folds, so caching still works with it.
 
-Full method, data sources and how to reproduce: [docs/benchmarks.md](docs/benchmarks.md).
+Full method, data sources and how to reproduce: [docs/benchmarks.md](https://github.com/harish-nair-ai/flashfold/blob/main/docs/benchmarks.md).
 
 ## Comparison
 
@@ -446,7 +454,7 @@ No. flashfold runs locally, makes no network calls and has no dependencies. Only
 
 ## Roadmap
 
-- [ ] Release on PyPI
+- [x] Release on PyPI
 - [ ] Publish live question-and-answer results from `bench/live.py`
 - [ ] Add more varied public sessions to the benchmark
 - [ ] Keep more URLs
@@ -456,14 +464,14 @@ Ideas and requests are welcome in [issues](https://github.com/harish-nair-ai/fla
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and how to rerun the benchmark. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues as described in [SECURITY.md](SECURITY.md).
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/harish-nair-ai/flashfold/blob/main/CONTRIBUTING.md) for setup, tests and how to rerun the benchmark. Please follow the [Code of Conduct](https://github.com/harish-nair-ai/flashfold/blob/main/CODE_OF_CONDUCT.md), and report security issues as described in [SECURITY.md](https://github.com/harish-nair-ai/flashfold/blob/main/SECURITY.md).
 
 ## Acknowledgements
 
-flashfold builds on the ideas, the digest design, the line scoring model and the benchmark of [foldback](https://github.com/parratt-labs/foldback) by parratt-labs (MIT). Its copyright notice is kept in [LICENSE](LICENSE). Thank you to its authors, and to the authors of the public transcripts used in the benchmark: [marcoemrich/agentic_coding_lab](https://github.com/marcoemrich/agentic_coding_lab) and [ryantuck/erdos-ai](https://github.com/ryantuck/erdos-ai).
+flashfold builds on the ideas, the digest design, the line scoring model and the benchmark of [foldback](https://github.com/parratt-labs/foldback) by parratt-labs (MIT). Its copyright notice is kept in [LICENSE](https://github.com/harish-nair-ai/flashfold/blob/main/LICENSE). Thank you to its authors, and to the authors of the public transcripts used in the benchmark: [marcoemrich/agentic_coding_lab](https://github.com/marcoemrich/agentic_coding_lab) and [ryantuck/erdos-ai](https://github.com/ryantuck/erdos-ai).
 
-If you use flashfold in research, see [CITATION.cff](CITATION.cff).
+If you use flashfold in research, see [CITATION.cff](https://github.com/harish-nair-ai/flashfold/blob/main/CITATION.cff).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/harish-nair-ai/flashfold/blob/main/LICENSE)

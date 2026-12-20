@@ -4,7 +4,13 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
+### Changed
+- Published on PyPI: install with `pip install flashfold`. The source distribution now includes the tests, their data and `verify/`, so its tests run.
+
 ### Added
+- A release workflow that publishes to PyPI with Trusted Publishing when a GitHub release is published.
 - `bench/cost.py` and a "Cost on 1M-context models" section in the README and docs: folding an 800k token session at `window=200_000` sends about 3.9x fewer input tokens.
 - A launch video and an animated preview at the top of the README. Both live on the `media` branch, so installing from GitHub doesn't download them.
 
@@ -34,6 +40,7 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/harish-nair-ai/flashfold/releases/tag/v0.1.0
