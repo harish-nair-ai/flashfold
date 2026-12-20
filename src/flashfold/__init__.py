@@ -1,8 +1,8 @@
 """flashfold: compaction of AI agent chat histories by rule, with no model call.
 
-Inspired by, and built on a faithful port of, foldback by parratt-labs
-(MIT, https://github.com/parratt-labs/foldback): on the same input it writes the
-same digest. flashfold adds a SQLite store for recall, LangChain and OpenAI
+Inspired by foldback by parratt-labs (MIT,
+https://github.com/parratt-labs/foldback). Its foldback-compatible profile writes
+the same digest as foldback on the same input. flashfold adds a SQLite store for recall, LangChain and OpenAI
 Agents SDK middleware, a command line tool and a public benchmark.
 """
 

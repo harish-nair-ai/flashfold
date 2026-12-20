@@ -4,6 +4,9 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Docs: foldback is credited as the inspiration, and the foldback-compatible profile is documented as matching foldback v0.4.0 as well as v0.3.1.
+
 ## [0.1.2] - 2026-12-20
 
 ### Changed

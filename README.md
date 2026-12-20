@@ -86,7 +86,7 @@ Even with a 1M token window, every turn re-sends the whole history: you pay for 
 - 🗄️ **Built-in store.** Save archives to SQLite and search across every session.
 - 🖥️ **Command line tool** for compacting, recalling and searching.
 - 📦 **Zero dependencies**, fully typed, Python 3.10 to 3.13.
-- 🔬 **Verified.** Its foldback profile matches foldback v0.3.1 output exactly on thousands of cases.
+- 🔬 **Verified.** Its foldback-compatible profile matches foldback v0.3.1 and v0.4.0 output exactly on thousands of cases.
 
 ## Installation
 
@@ -339,7 +339,7 @@ Input can be a JSON list of messages, JSON lines, a Claude Code transcript, or `
 | `recall_tool_name` | `"recall"` | the tool name the digest points to; `False` leaves refs out |
 | `tail_share` | `0.25` | share of the budget kept word for word |
 | `cache` | shared | a `FoldCache`, if you want one per agent |
-| `profile` | `"flashfold"` | `"foldback"` gives output identical to foldback v0.3.1 |
+| `profile` | `"flashfold"` | `"foldback"` gives output identical to foldback v0.3.1 and v0.4.0 |
 
 `compact(...)` takes `budget` (default `8_000`), `tail_share`, `archive`, `force`, and the same `count_tokens`, `recall_tool_name` and `profile`. Every option is in the [API reference](https://github.com/harish-nair-ai/flashfold/blob/main/docs/api.md).
 
@@ -443,7 +443,7 @@ By default flashfold estimates about 3 characters per token, which errs on the s
 <details>
 <summary><b>Is it a drop-in replacement for foldback?</b></summary>
 
-For Python users, yes. `profile="foldback"` gives output identical to foldback v0.3.1, checked field by field. The default profile keeps more of what the agent needs next.
+For Python users, yes. `profile="foldback"` gives output identical to foldback v0.3.1 and v0.4.0, checked field by field. The default profile keeps more of what the agent needs next.
 </details>
 
 <details>
