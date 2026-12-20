@@ -454,7 +454,7 @@ No. flashfold runs locally, makes no network calls and has no dependencies. Only
 
 ## Roadmap
 
-- [ ] Release on PyPI
+- [x] Release on PyPI
 - [ ] Publish live question-and-answer results from `bench/live.py`
 - [ ] Add more varied public sessions to the benchmark
 - [ ] Keep more URLs

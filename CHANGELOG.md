@@ -4,6 +4,8 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
 ### Changed
 - Published on PyPI: install with `pip install flashfold`. The source distribution now includes the tests, their data and `verify/`, so its tests run.
 
@@ -38,6 +40,7 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/harish-nair-ai/flashfold/releases/tag/v0.1.0
