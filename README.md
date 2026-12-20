@@ -106,7 +106,7 @@ To try the latest unreleased code: `pip install git+https://github.com/harish-na
 
 ## Quickstart
 
-Call `fold` before every model call, with your full history:
+Call `fold` before every model call, with your full history (`history` is your list of messages, `client` your Anthropic or OpenAI client):
 
 ```python
 from flashfold import fold
@@ -193,9 +193,10 @@ Safe to share between threads, and it survives restarts.
 ### Read Claude Code transcripts
 
 ```python
+from pathlib import Path
 from flashfold import compact, read_claude_code
 
-history = read_claude_code("~/.claude/projects/my-project/<session>.jsonl")
+history = read_claude_code(Path("~/.claude/projects/my-project/<session>.jsonl").expanduser())
 print(compact(history, budget=8_000).digest)
 ```
 
@@ -207,8 +208,11 @@ print(compact(history, budget=8_000).digest)
 Give Claude Code a memory of every past session on your machine:
 
 ```bash
-claude mcp add flashfold -- flashfold mcp
+uv tool install flashfold          # or: pipx install flashfold
+claude mcp add --scope user flashfold -- flashfold mcp
 ```
+
+Claude Code starts `flashfold mcp` itself, so the `flashfold` command has to be on your `PATH` outside any virtualenv. `--scope user` makes it available in every project, not only the folder you ran the command in.
 
 Claude Code then has four tools: `search_sessions` (full-text search across past sessions), `list_sessions`, `session_digest` (a flashfold digest of one session) and `recall` (read any part of a session word for word). The server indexes `~/.claude/projects` into `~/.cache/flashfold/claude-code.db`, only reads the transcripts, and updates the index as sessions change. It makes no network calls.
 
@@ -286,10 +290,11 @@ The middleware folds what each model call is sent and adds the `recall` tool. Th
 <summary><b>OpenAI Agents SDK</b></summary>
 
 ```python
-from agents import Agent
+from agents import Agent, SQLiteSession
 from flashfold.openai_agents import Flashfold
 
 ff = Flashfold(window=400_000)
+session = SQLiteSession("my-run")   # any Agents SDK session; it keeps every item
 agent = Agent(name="coder", instructions="...", tools=[*tools, ff.recall])
 
 result = await ff.run(agent, "Fix the failing tests", session=session)   # or ff.run_sync(...)

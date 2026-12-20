@@ -4,7 +4,11 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Published on PyPI: install with `pip install flashfold`. The source distribution now includes the tests, their data and `verify/`, so its tests run.
+
 ### Added
+- A release workflow that publishes to PyPI with Trusted Publishing when a GitHub release is published.
 - `bench/cost.py` and a "Cost on 1M-context models" section in the README and docs: folding an 800k token session at `window=200_000` sends about 3.9x fewer input tokens.
 - A launch video and an animated preview at the top of the README. Both live on the `media` branch, so installing from GitHub doesn't download them.
 
@@ -15,11 +19,7 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 - `recall` search ranks blocks that hold a query word as a whole word first, so `apply_rule_7` finds `apply_rule_7` before `apply_rule_79`. `profile="foldback"` keeps foldback's ranking.
 
-### Changed
-- Published on PyPI: install with `pip install flashfold`. The source distribution now includes the tests, their data and `verify/`, so its tests run.
-
 ### Added
-- A release workflow that publishes to PyPI with Trusted Publishing when a GitHub release is published.
 - `flashfold mcp`: an MCP server that lets Claude Code search and reread past sessions (`search_sessions`, `list_sessions`, `session_digest`, `recall`).
 - Help text for every command line option.
 - README rewritten in a standard layout, with an API reference, a benchmark page, runnable examples, a contributing guide, a code of conduct, a security policy, a citation file and issue templates.
