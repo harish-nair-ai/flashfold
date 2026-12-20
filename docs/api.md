@@ -187,7 +187,7 @@ Takes the options of `fold` except `format` and `brief_placement`.
 | Profile | Output |
 |---|---|
 | `"flashfold"` (default) | learned ranking of paths, file names and code names; digest tagged `<flashfold v="1">` |
-| `"foldback"` | byte for byte what foldback v0.3.1 writes; digest tagged `<foldback v="1">` |
+| `"foldback"` | byte for byte what foldback v0.3.1 and v0.4.0 write; digest tagged `<foldback v="1">` |
 
 Both profiles read digests and briefs written by either, so you can switch at any time.
 
