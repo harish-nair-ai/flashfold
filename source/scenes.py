@@ -4,7 +4,7 @@ import random
 import cairo
 from lib import *
 
-INSTALL = "pip install git+https://github.com/harish-nair-ai/flashfold"
+INSTALL = "pip install flashfold"
 REPO = "github.com/harish-nair-ai/flashfold"
 
 # ---------------------------------------------------------------- scene 1
