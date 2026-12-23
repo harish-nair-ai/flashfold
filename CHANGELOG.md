@@ -70,7 +70,8 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.0...v0.1.1

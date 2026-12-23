@@ -66,7 +66,7 @@ This is arithmetic, not a measured bill, and it does not measure answer quality.
 - **URLs.** flashfold keeps 23.5% of the URLs at cut points against foldback's 29.4%. There are only 17 such URLs, too few to tune on.
 - **Speed.** flashfold is about 20% slower than the foldback profile, because it also reads tool results for names.
 - **Narrow data.** 148 of the 150 recorded sessions come from one team's agent experiments on small coding exercises. The out-of-domain row checks this and holds up, but more varied public sessions would make the numbers stronger.
-- **Containment, not answers.** These numbers measure what the context contains, not whether a model answers better from it. foldback's own live test (models answering questions from the digest) found its digest beat a model summary. [`bench/live.py`](../bench/live.py) runs that test for flashfold with your own API key. It has not been run for this release.
+- **Containment, not answers.** These numbers measure what the context contains, not whether a model answers better from it. foldback's own live test (models answering questions from the digest) found its digest beat a model summary. [`bench/live.py`](../bench/live.py) runs that test for flashfold with your own API key. On 31 of the author's own Claude Code sessions (308 questions about recent work, answered by Claude Haiku and graded by Claude Sonnet), answers were right 89.0% of the time with flashfold and one round of `recall`, 72.7% with the model's own summary, 57.8% with the last messages only, and 47.1% with flashfold's digest and no `recall`. Those sessions are private, so this result cannot be reproduced from public data.
 
 ## Reproduce
 
