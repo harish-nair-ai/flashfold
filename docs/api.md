@@ -72,7 +72,9 @@ To compact again later, pass the compacted messages plus new ones together with 
 
 Default counter: `ceil(len / 4)`.
 
-**`CompactResult`**: `messages`, `digest` (the digest text, `""` if nothing was cut), `archive`, `stats`.
+**`CompactResult`**: `messages`, `digest` (the digest text, `""` if nothing was cut), `archive`, `stats`, `sources` (for each output message, the index of the history message it stands for; `-1` for the digest).
+
+An `archive` that is not the one the digest was built from raises `ValueError`.
 
 **`CompactStats`**: `compacted`, `messages`, `tail_messages`, `turns`, `input_chars`, `input_tokens`, `output_tokens`, `digest_tokens`.
 
@@ -129,7 +131,7 @@ Archives kept in SQLite with full-text search. Safe to share between threads of 
 |---|---|
 | `save(session, archive_or_messages, *, format=None, verify=False) -> int` | store a session; only messages added since the last save are written. Returns how many were written. `verify=True` compares every message to detect a rewritten history. |
 | `recall(session, request=None, **kwargs) -> str` | `recall` on a stored session |
-| `search(query, *, session=None, limit=10) -> list[Hit]` | full-text search, best first (BM25), across every session or one |
+| `search(query, *, session=None, limit=10) -> list[Hit]` | full-text search, best first (BM25), across every session, one, or a list of them |
 | `sessions() -> list[SessionInfo]` | every session, most recently updated first |
 | `archive(session) -> Archive or None` | the stored archive |
 | `delete(session) -> bool` | remove a session |

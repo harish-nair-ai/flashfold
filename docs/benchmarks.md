@@ -21,7 +21,7 @@ The exact files are listed in [`bench/data/transcripts.tsv`](../bench/data/trans
 
 | Test | flashfold | foldback | Model's own summary | Last N tokens |
 |---|:---:|:---:|:---:|:---:|
-| 135 recorded compactions (247 items) | **81.8%** | 50.6% | 34.4% | 25.5% |
+| 135 recorded compactions (247 items) | **81.4%** | 50.6% | 34.4% | 25.5% |
 | 1,174 cut points in long sessions (17,135 items) | **91.7%** | 71.5% | n/a | 58.3% |
 | Out of domain: math research agent (278 items) | **75.2%** | 52.2% | n/a | 45.0% |
 | Specific words of the model's summary kept | **33.3%** | 29.7% | 100% | 21.5% |
@@ -38,7 +38,7 @@ By kind, on the recorded compactions:
 
 Raw numbers: [`bench/heldout-results.json`](../bench/heldout-results.json).
 
-These results are from version 0.1.1. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
+The first three rows are from version 0.2.0, which was scored on the test split once. Version 0.1.1 scored 81.8%, 91.7% and 75.2%: one item of the 247 differs, because 0.2.0 gives more of the budget to recent messages. The other rows and the table by kind are from version 0.1.1. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
 
 ## Speed inside an agent loop
 
