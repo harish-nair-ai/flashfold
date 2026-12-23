@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Callable, Dict, List, Mapping, Optional, Pattern, Sequence, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Pattern, Sequence, Tuple, Union
 
 from ._js import is_obj, stringify, trim
 from .brief import strip_brief
 from .ledger import build_ledger
 from .names import rank_names
-from .normalize import default_human_text, detect_format, normalize
-from .render import DEFAULT_WEIGHTS, TUNE, clip, is_digest, prepare, render_digest
+from .normalize import default_human_text, detect_format, normalize, safe_json
+from .render import DEFAULT_WEIGHTS, TUNE, clip, is_digest, prepare, render_digest, share_out
 from .tokens import estimate_tokens
 from .turns import build_turns
 from .types import FORMATS, SECTION_NAMES, Archive, CompactResult, CompactStats, Msg
@@ -21,6 +21,12 @@ from .work import build_work
 PROFILES = ("flashfold", "foldback")
 #: Share of the digest the code names may take in the flashfold profile (foldback: 0.04).
 TUNED_NAMES_WEIGHT = 0.5
+
+#: The digest never takes more than this share of what the conversation held: past it, a line quoted out of
+#: context is worth less than another recent message word for word. Only large budgets get there.
+DIGEST_OF_INPUT = 0.12
+#: One long block may take this share of the budget before it is clipped (never under 2,000 characters).
+TAIL_BLOCK_SHARE = 1 / 16
 
 DEFAULT_STATE_TOOLS = re.compile(r"todo|plan|checklist", re.I)
 #: What one image, document or audio clip is assumed to cost.
@@ -144,6 +150,44 @@ def shrink_value(v: Any, cap: int, ref: Optional[str]) -> Any:
     return v
 
 
+def fit_value(v: Any, cap: int, ref: Optional[str]) -> Any:
+    """A tool input cut down to about ``cap`` characters of JSON, whatever its shape: long texts are clipped,
+    and long lists and objects keep their first entries and say how many were left out."""
+    if isinstance(v, str):
+        return clip(v, cap, ref)
+    if not isinstance(v, (list, dict)) or not v or len(safe_json(v)) <= cap:
+        return v
+    where = f", recall {ref}" if ref is not None else ""
+    items: List[Tuple[Any, Any]] = list(v.items()) if isinstance(v, dict) else [(None, x) for x in v]
+    sizes = [len(safe_json(x)) + (len(str(k)) + 4 if k is not None else 1) for k, x in items]
+    # Entries that fit are kept whole; what they leave is shared by the long ones.
+    room = max(0, cap - 40 - len(where))
+    caps = share_out(sizes, [1] * len(sizes), room, min(48, room))
+    kept: List[Tuple[Any, Any]] = []
+    used = 0
+    for (k, x), size, c in zip(items, sizes, caps):
+        if used + min(size, max(c, 24)) > room:
+            break
+        kept.append((k, x if size <= c else fit_value(x, max(8, c - (size - len(safe_json(x)))), ref)))
+        used += min(size, max(c, 24))
+    gone = len(items) - len(kept)
+    if isinstance(v, dict):
+        out = dict(kept)
+        if gone:
+            out["…"] = f"(+{gone} more{where})"
+        return out
+    return [x for _, x in kept] + ([f"…(+{gone} more{where})"] if gone else [])
+
+
+def clip_result(v: Any, text: str, cap: int, ref: Optional[str]) -> Any:
+    """A tool result's content clipped to ``cap`` characters of text, with its images and documents left whole."""
+    if not isinstance(v, list) or not _media_in(v):
+        return clip(text, cap, ref)
+    texts = [x["text"] if is_obj(x) and isinstance(x.get("text"), str) else "" for x in v]
+    caps = share_out([len(t) for t in texts], [1] * len(texts), cap, 80)
+    return [_with(x, text=clip(t, c, ref)) if len(t) > c > 0 else x for x, t, c in zip(v, texts, caps) if not t or c > 0]
+
+
 def _with(raw: Mapping[str, Any], **kw: Any) -> Dict[str, Any]:
     out = dict(raw)
     for k, val in kw.items():
@@ -171,7 +215,7 @@ def _shrink_any(v: Any, cap: int, ref: Optional[str]) -> Any:
     return clip(v, cap, ref) if isinstance(v, str) else shrink_value(v, cap, ref)
 
 
-def _shrink_responses(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int, ref: Ref) -> Any:
+def _shrink_responses(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int, ref: Ref, tuned: bool = False) -> Any:
     t = raw["type"] if isinstance(raw.get("type"), str) else "message"
     if t == "message":
         return _shrink_content(raw, m, text_cap, ref)
@@ -182,18 +226,23 @@ def _shrink_responses(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int
         if b.kind == "result":
             for key in ("output", "outputs", "results"):
                 if raw.get(key) is not None:
-                    copy[key] = _shrink_any(raw[key], block_cap, ref(bi))
+                    keep = tuned and isinstance(raw[key], list) and _media_in(raw[key])
+                    copy[key] = clip_result(raw[key], b.text, block_cap, ref(bi)) if keep else _shrink_any(raw[key], block_cap, ref(bi))
         elif b.kind == "call":
             if isinstance(raw.get("arguments"), str):
                 copy["arguments"] = (
-                    stringify(shrink_value(b.input, block_cap >> 1, ref(bi)))
+                    stringify(_shrink_input(b.input, block_cap, ref(bi), tuned))
                     if is_obj(b.input) or isinstance(b.input, list)
                     else clip(raw["arguments"], block_cap, ref(bi))
                 )
             for key in ("input", "action", "operation", "code"):
                 if raw.get(key) is not None:
-                    copy[key] = _shrink_any(raw[key], block_cap >> 1, ref(bi))
+                    copy[key] = fit_value(raw[key], block_cap, ref(bi)) if tuned else _shrink_any(raw[key], block_cap >> 1, ref(bi))
     return copy
+
+
+def _shrink_input(v: Any, cap: int, ref: Optional[str], tuned: bool) -> Any:
+    return fit_value(v, cap, ref) if tuned else shrink_value(v, cap >> 1, ref)
 
 
 def _shrink_ai_output(o: Any, cap: int, ref: Optional[str]) -> Any:
@@ -216,7 +265,7 @@ def _shrink_ai_output(o: Any, cap: int, ref: Optional[str]) -> Any:
     return o
 
 
-def _shrink_ai_sdk(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int, ref: Ref) -> Any:
+def _shrink_ai_sdk(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int, ref: Ref, tuned: bool = False) -> Any:
     content = raw.get("content")
     if not isinstance(content, list):
         return _shrink_content(raw, m, text_cap, ref)
@@ -229,7 +278,7 @@ def _shrink_ai_sdk(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int, r
             out.append(_with(p, text=clip(p["text"], text_cap, ref(bi))))
         elif nb.kind == "call" and len(nb.text) > block_cap:
             key = "input" if "input" in p else "args"
-            out.append(_with(p, **{key: _shrink_any(p.get(key), block_cap >> 1, ref(bi))}))
+            out.append(_with(p, **{key: fit_value(p.get(key), block_cap, ref(bi)) if tuned else _shrink_any(p.get(key), block_cap >> 1, ref(bi))}))
         elif nb.kind == "result" and len(nb.text) > block_cap:
             key = "output" if "output" in p else "result"
             out.append(_with(p, **{key: _shrink_ai_output(p.get(key), block_cap, ref(bi))}))
@@ -238,7 +287,7 @@ def _shrink_ai_sdk(raw: Dict[str, Any], m: Msg, block_cap: int, text_cap: int, r
     return _with(raw, content=out)
 
 
-def shrink_message(raw: Any, m: Msg, block_cap: int, text_cap: int, fmt: str, refs: bool = True) -> Any:
+def shrink_message(raw: Any, m: Msg, block_cap: int, text_cap: int, fmt: str, refs: bool = True, tuned: bool = False) -> Any:
     """A copy of a kept message with oversized tool inputs, results and texts clipped. Thinking is never touched."""
     over = False
     for b in m.blocks:
@@ -255,9 +304,9 @@ def shrink_message(raw: Any, m: Msg, block_cap: int, text_cap: int, fmt: str, re
         return f"m{m.index}.{bi}" if refs else None
 
     if fmt == "responses":
-        return _shrink_responses(raw, m, block_cap, text_cap, ref)
+        return _shrink_responses(raw, m, block_cap, text_cap, ref, tuned)
     if fmt == "ai-sdk":
-        return _shrink_ai_sdk(raw, m, block_cap, text_cap, ref)
+        return _shrink_ai_sdk(raw, m, block_cap, text_cap, ref, tuned)
     if m.role == "tool":
         return _with(raw, content=clip(m.blocks[0].text, block_cap, ref(0)))
 
@@ -273,9 +322,10 @@ def shrink_message(raw: Any, m: Msg, block_cap: int, text_cap: int, fmt: str, re
             if not is_obj(b) or nb is None:
                 out.append(b)
             elif nb.kind == "result" and len(nb.text) > block_cap:
-                out.append(_with(b, content=clip(nb.text, block_cap, ref(bi))))
+                new_content = clip_result(b.get("content"), nb.text, block_cap, ref(bi)) if tuned else clip(nb.text, block_cap, ref(bi))
+                out.append(_with(b, content=new_content))
             elif nb.kind == "call" and len(nb.text) > block_cap:
-                out.append(_with(b, input=shrink_value(b.get("input"), block_cap >> 1, ref(bi))))
+                out.append(_with(b, input=_shrink_input(b.get("input"), block_cap, ref(bi), tuned)))
             elif nb.kind == "text" and len(nb.text) > text_cap and isinstance(b.get("text"), str):
                 out.append(_with(b, text=clip(b["text"], text_cap, ref(bi))))
             else:
@@ -290,13 +340,61 @@ def shrink_message(raw: Any, m: Msg, block_cap: int, text_cap: int, fmt: str, re
             nb = m.blocks[idx] if 0 <= idx < len(m.blocks) else None
             if not is_obj(tc) or not is_obj(tc.get("function")) or nb is None or nb.kind != "call":
                 new.append(tc)
-            elif len(nb.text) <= block_cap or not is_obj(nb.input):
+            elif len(nb.text) <= block_cap or not (is_obj(nb.input) or tuned):
                 new.append(tc)
             else:
-                args = stringify(shrink_value(nb.input, block_cap >> 1, ref(idx)))
+                if is_obj(nb.input) or isinstance(nb.input, list):
+                    args = stringify(_shrink_input(nb.input, block_cap, ref(idx), tuned))
+                else:
+                    args = clip(nb.text, block_cap, ref(idx))
                 new.append(_with(tc, function=_with(tc["function"], arguments=args)))
         copy["tool_calls"] = new
     return copy
+
+
+# ------------------------------------------------------------------ images
+
+_MEDIA_TYPES = frozenset(
+    ("image", "document", "audio", "video", "file", "media", "image_url", "file_url", "input_image", "input_file", "input_audio",
+     "image-data", "image-url", "image-file-id", "file-data", "file-url", "file-id")
+)  # fmt: skip
+#: Where a message or a tool result keeps its parts, in every supported format.
+_PART_KEYS = ("content", "output", "value")
+
+
+def _is_media(v: Any) -> bool:
+    return is_obj(v) and v.get("type") in _MEDIA_TYPES and not isinstance(v.get("text"), str)
+
+
+def _holds_parts(v: Any) -> bool:
+    """False for the AI SDK's plain JSON results, where ``{"type": "file"}`` is a tool's own data."""
+    return is_obj(v) and v.get("type") not in ("json", "error-json")
+
+
+def _media_in(v: Any) -> int:
+    """How many images, documents and clips a message holds, tool results included."""
+    if isinstance(v, list):
+        return sum(1 if _is_media(x) else _media_in(x) for x in v)
+    return sum(_media_in(v[k]) for k in _PART_KEYS if k in v) if _holds_parts(v) else 0
+
+
+def _drop_media(raw: Any, m: Msg, drop: int, fmt: str, refs: bool) -> Any:
+    """A copy of a message with its first ``drop`` media parts replaced by a line of text that says where they were."""
+
+    def strip(v: Any, bi: int) -> Any:
+        nonlocal drop
+        if _is_media(v) and drop > 0:
+            drop -= 1
+            where = f", it was in m{m.index}.{bi}" if refs else ""
+            return {"type": "input_text" if fmt == "responses" else "text", "text": f"[media left out to save room{where}]"}
+        if isinstance(v, list):
+            return [strip(x, bi) for x in v]
+        return _with(v, **{k: strip(v[k], bi) for k in _PART_KEYS if k in v}) if _holds_parts(v) else v
+
+    # Each part of a message is a block of its own; a lone tool result is block 0.
+    if isinstance(raw.get("content"), list) and (fmt == "ai-sdk" or raw.get("role") != "tool"):
+        return _with(raw, content=[strip(p, bi) for bi, p in enumerate(raw["content"])])
+    return strip(raw, 0)
 
 
 def _tail_cost(m: Msg, block_cap: int, text_cap: int) -> int:
@@ -443,10 +541,23 @@ def compact(
     # 3. The recent messages kept word for word.
     budget_chars = math.floor(budget_i * cpt)
     tail_room = math.floor(budget_chars * ts)
-    block_cap = max(200, math.floor(tail_block_chars if tail_block_chars is not None else 2000))
-    if tail_block_chars is None and TUNE["tailBlockShare"] > 0:
-        block_cap = max(200, min(block_cap, math.floor(tail_room * TUNE["tailBlockShare"])))
-    text_cap = max(block_cap, budget_chars >> 1)
+    if tuned and ts > 0:
+        tail_room = max(tail_room, budget_chars - math.floor(input_chars * DIGEST_OF_INPUT))
+
+    # Tokens held back for the digest: a quarter of the budget, or less when the history is too short to need it.
+    reserve = math.floor(budget_i * 0.25)
+    if tuned and ts > 0:
+        reserve = min(reserve, max(300, math.ceil(input_chars * DIGEST_OF_INPUT / cpt)))
+
+    def caps_for(room: int) -> Tuple[int, int]:
+        if tail_block_chars is not None:
+            cap = max(200, math.floor(tail_block_chars))
+        else:
+            cap = max(2000, math.floor(budget_chars * TAIL_BLOCK_SHARE)) if tuned else 2000
+            if TUNE["tailBlockShare"] > 0:
+                cap = max(200, min(cap, math.floor(room * TUNE["tailBlockShare"])))
+        return cap, max(cap, budget_chars >> 1)
+
     call_at: Dict[str, int] = {}
     for i in range(head, n):
         for b in msgs[i].blocks:
@@ -481,54 +592,117 @@ def compact(
                 return False
         return True
 
-    cut = n
-    acc = 0
-    for i in range(n - 1, head - 1, -1):
-        acc += _tail_cost(msgs[i], block_cap, text_cap)
-        if acc > tail_room:
-            break
-        if valid_start(i):
-            cut = i
-    if n > head:
-        last = msgs[n - 1]
-        waiting = last.role != "assistant" or any(b.kind == "call" for b in last.blocks)
-        if waiting:
-            s = n - 1
-            while s > head and not valid_start(s):
-                s -= 1
-            if valid_start(s) and s < cut:
-                cut = s
+    def nested(i: int) -> int:
+        """Media parts inside the tool results of a message, which its text does not show."""
+        if not tuned or not any(b.kind == "result" for b in msgs[i].blocks):
+            return 0
+        return max(0, _media_in(history[i]) - sum(1 for b in msgs[i].blocks if b.kind == "media"))
+
+    def find_cut(room: int, block_cap: int, text_cap: int) -> int:
+        cut = n
+        acc = 0
+        for i in range(n - 1, head - 1, -1):
+            acc += _tail_cost(msgs[i], block_cap, text_cap) + nested(i) * MEDIA_TOKENS * 4
+            if acc > room:
+                break
+            if valid_start(i):
+                cut = i
+        if n > head:
+            last = msgs[n - 1]
+            waiting = last.role != "assistant" or any(b.kind == "call" for b in last.blocks)
+            if waiting:
+                s = n - 1
+                while s > head and not valid_start(s):
+                    s -= 1
+                if valid_start(s) and s < cut:
+                    cut = s
+        return cut
+
+    refs = recall_tool is not False
+
+    def keep_tail(cut: int, block_cap: int, text_cap: int, drop: int = 0) -> Tuple[List[Any], List[str], int, int]:
+        """The kept messages, their text, their size in tokens, and how many media parts they hold."""
+        raws: List[Any] = []
+        media_left = 0
+        for i in range(cut, n):
+            raw = history[i]
+            if tuned:
+                has = _media_in(raw)
+                gone = min(has, drop)
+                if gone:
+                    raw = _drop_media(raw, msgs[i], gone, fmt, refs)
+                    drop -= gone
+                media_left += has - gone
+            raws.append(shrink_message(raw, msgs[i], block_cap, text_cap, fmt, refs, tuned))
+        parts: List[str] = []
+        plain_media = 0
+        for m in normalize(raws, fmt):
+            for b in m.blocks:
+                if b.kind == "media":
+                    plain_media += 1
+                elif len(b.text) > 0:
+                    parts.append(b.text)
+        held = media_left if tuned else plain_media
+        return raws, parts, (count("\n".join(parts)) if parts else 0) + held * MEDIA_TOKENS, held
+
+    def fit_tail(cut: int, block_cap: int, text_cap: int, most: float) -> Tuple[List[Any], List[str], int]:
+        """``keep_tail``, held to ``most`` tokens: older media go first, then long blocks are clipped harder."""
+        raws, parts, tokens, held = keep_tail(cut, block_cap, text_cap)
+        if not tuned or tokens <= most:
+            return raws, parts, tokens
+        drop = max(0, held - math.floor(most / 2 / MEDIA_TOKENS))
+        while True:
+            raws, parts, tokens, _ = keep_tail(cut, block_cap, text_cap, drop)
+            if tokens <= most or block_cap <= 24:
+                return raws, parts, tokens
+            shrink = min(0.8, most / tokens)
+            block_cap = max(24, math.floor(block_cap * shrink))
+            text_cap = max(24, math.floor(text_cap * shrink))
+
+    block_cap, text_cap = caps_for(tail_room)
+    cut = find_cut(tail_room, block_cap, text_cap)
+    tail_raw, tail_parts, tail_tokens = fit_tail(cut, block_cap, text_cap, budget_i - reserve)
 
     # 4. The digest of everything before the cut.
-    turns = build_turns(msgs, head, cut, human)
-    ledger = build_ledger(turns, stp)
-    refs = recall_tool is not False
-    tail_raw = [shrink_message(history[i], msgs[i], block_cap, text_cap, fmt, refs) for i in range(cut, n)]
-    tail_parts: List[str] = []
-    tail_media = 0
-    for m in normalize(tail_raw, fmt):
-        for b in m.blocks:
-            if b.kind == "media":
-                tail_media += 1
-            elif len(b.text) > 0:
-                tail_parts.append(b.text)
-    tail_tokens = (count("\n".join(tail_parts)) if tail_parts else 0) + tail_media * MEDIA_TOKENS
+    whole = build_turns(msgs, head, n, human) if w["work"] > 0 else None
 
-    if tuned:
-        ledger.terms = rank_names(turns, "\n".join(tail_parts))
-    prepared = prepare(turns, ledger, line_weights, refs)
-    work = build_work(build_turns(msgs, head, n, human) if cut < n else turns) if w["work"] > 0 else None
-    floor_chars = math.floor(budget_chars * 0.25)
-    chars = max(floor_chars, budget_chars - math.ceil(tail_tokens * cpt))
-    digest = ""
-    digest_tokens = 0
-    for _round in range(4):
-        digest = render_digest(turns, ledger, prepared, chars, w, n, n - cut, recall_tool, carried, work, "flashfold" if tuned else "foldback")
-        digest_tokens = count(digest)
-        target = max(budget_i - tail_tokens, math.floor(budget_i * 0.25))
-        if digest_tokens <= target:
-            break
-        chars = math.floor(chars * (target / digest_tokens) * 0.97)
+    def digest_before(cut: int, parts: List[str], tokens: int) -> Tuple[str, int, int]:
+        turns = build_turns(msgs, head, cut, human)
+        ledger = build_ledger(turns, stp)
+        if tuned:
+            ledger.terms = rank_names(turns, "\n".join(parts))
+        prepared = prepare(turns, ledger, line_weights, refs)
+        work = build_work(whole if cut < n and whole is not None else turns) if w["work"] > 0 else None
+        least = min(reserve, max(64, budget_i - tokens)) if tuned else reserve
+        chars = max(math.floor(least * cpt) if tuned else math.floor(budget_chars * 0.25), budget_chars - math.ceil(tokens * cpt))
+        text = ""
+        size = 0
+        for _round in range(4):
+            text = render_digest(turns, ledger, prepared, chars, w, n, n - cut, recall_tool, carried, work, "flashfold" if tuned else "foldback")
+            size = count(text)
+            target = max(budget_i - tokens, least)
+            if size <= target:
+                break
+            chars = math.floor(chars * (target / size) * 0.97)
+        return text, size, len(turns)
+
+    digest, digest_tokens, n_turns = digest_before(cut, tail_parts, tail_tokens)
+    if tuned and ts > 0:
+        # Room the digest had no use for goes to more of the recent messages.
+        for _round in range(2):
+            if cut <= head or budget_i - tail_tokens - digest_tokens < budget_i * 0.08:
+                break
+            room = budget_i - digest_tokens
+            caps = caps_for(math.floor(room * cpt))
+            more = find_cut(math.floor(room * cpt), *caps)
+            if more >= cut and caps == (block_cap, text_cap):
+                break
+            raws, parts, tokens = fit_tail(more, *caps, room)
+            if tokens <= tail_tokens:
+                break
+            block_cap, text_cap = caps
+            cut, tail_raw, tail_parts, tail_tokens = more, raws, parts, tokens
+            digest, digest_tokens, n_turns = digest_before(cut, tail_parts, tail_tokens)
 
     # 5. Assemble.
     out: List[Any] = list(history[:head])
@@ -542,7 +716,7 @@ def compact(
             compacted=True,
             messages=n,
             tail_messages=n - cut,
-            turns=len(turns),
+            turns=n_turns,
             input_chars=input_chars,
             input_tokens=input_tokens,
             output_tokens=digest_tokens + tail_tokens,

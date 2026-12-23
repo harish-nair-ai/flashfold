@@ -4,6 +4,19 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- `compact` and `fold` use the whole budget. Before, room the digest had no use for was left empty (as much as a third of a `fold` budget); now it goes to more recent messages, word for word. `tail_share` is the least they get.
+- Long results in the kept messages are clipped at a sixteenth of the budget instead of always at 2,000 characters, so a `fold` of a 200k window keeps recent file reads whole.
+- `recall` search understands plain questions: filler words are left out, other forms of a word match (`retries` finds `retry`), and blocks where the query's words stand close together come first.
+- `bench/fetch_data.sh` downloads only the files the benchmark needs.
+
+### Fixed
+- The budget is a ceiling in cases where it was not: images and documents inside tool results (they were not counted at all), many tool results in one step, tool inputs made of many small values, tool arguments that are not JSON, and long messages split into parts. Media that does not fit is replaced by a line saying where `recall` finds it.
+- Clipping an OpenAI Responses tool result no longer cuts through the image data inside it, and clipping an Anthropic one no longer drops its images.
+- The caches are bounded by the text they hold as well as by their number of entries.
+
+`profile="foldback"` output is unchanged.
+
 ## [0.1.3] - 2026-12-20
 
 ### Changed

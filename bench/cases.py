@@ -217,7 +217,7 @@ class Extractor:
             self.repeats += 1
             return
         self.seen_summaries.add(same)
-        preserved = [chain.records[i]["message"] for u in c["preserved"] if (i := chain.uuid_index.get(u)) is not None and i < c["historyCount"]]
+        preserved = [chain.records[i]["message"] for u in c["preserved"] if (i := chain.uuid_index.get(u)) is not None and i < c["historyCount"] and "message" in chain.records[i]]
         preserved_text = messages_text(preserved)
         llm_text = c["summary"] + "\n" + preserved_text
         budget = math.ceil(js_len(c["summary"]) / 4) + math.ceil(js_len(preserved_text) / 4)

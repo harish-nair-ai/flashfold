@@ -9,3 +9,6 @@ build/
 live.json
 *.db
 .venv/
+bench/data/src/
+bench/data/transcripts/
+bench/data/*.jsonl

@@ -15,6 +15,8 @@ T = TypeVar("T")
 
 #: Entries per cache before it is emptied.
 LIMIT = 200_000
+#: Characters of text one cache may hold on to before it is emptied.
+LIMIT_CHARS = 64_000_000
 
 _ALL: List[Dict] = []
 
@@ -34,15 +36,21 @@ def clear_all() -> None:
 def memo(fn: Callable[..., T]) -> Callable[..., T]:
     """Cache a pure function of hashable arguments. The result must not be changed by callers."""
     cache = table()
+    held = 0
 
     def wrapped(*args: Hashable) -> T:
+        nonlocal held
         try:
             return cache[args]
         except KeyError:
             pass
         v = fn(*args)
-        if len(cache) >= LIMIT:
+        if not cache:
+            held = 0
+        held += sum(len(a) for a in args if isinstance(a, str))
+        if len(cache) >= LIMIT or held > LIMIT_CHARS:
             cache.clear()
+            held = 0
         cache[args] = v
         return v
 

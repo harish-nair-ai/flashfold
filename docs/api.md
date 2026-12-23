@@ -34,10 +34,10 @@ The messages to send the model for this history. Call it before every model call
 | `brief_placement` | `"inside"` | `"inside"` puts the brief in the newest user message, `"before"` as its own message before it |
 | `count_tokens` | `ceil(len / 3)` | any `str -> int` counter |
 | `format` | detected | `"anthropic"`, `"openai"` or `"responses"` |
-| `tail_share` | `0.25` | share of the budget kept word for word |
+| `tail_share` | `0.25` | least share of the budget kept word for word; room the digest does not need is added to it |
 | `human_text` | built in | `str -> str`: the part of a user message a person typed (drops harness tags like `<system-reminder>`) |
 | `state_tools` | `None` | regex (or string) of tool names whose latest result is state worth keeping, e.g. a todo list |
-| `tail_block_chars` | tuned | the longest a single block in the kept tail may be before it is trimmed (the full text stays in the archive) |
+| `tail_block_chars` | a sixteenth of the budget, at least 2,000 | the longest a single block in the kept tail may be before it is trimmed (the full text stays in the archive) |
 | `recall_tool_name` | `"recall"` | the tool name the digest points to; `False` or `None` leaves refs out |
 | `weights`, `line_weights` | tuned | override the scoring weights (advanced) |
 | `cache` | shared | a `FoldCache`; the plain `fold` shares one across calls |

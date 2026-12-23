@@ -71,7 +71,7 @@ This is arithmetic, not a measured bill, and it does not measure answer quality.
 ## Reproduce
 
 ```bash
-sh bench/fetch_data.sh        # public transcripts at fixed commits, about 4 GB
+sh bench/fetch_data.sh        # public transcripts at fixed commits, about 1.2 GB
 PYTHONPATH=src python bench/cases.py bench/data/transcripts --out bench/data/rec.jsonl --cuts bench/data/cuts.jsonl
 PYTHONPATH=src python bench/heldout.py bench/data/rec.jsonl bench/data/cuts.jsonl
 ```

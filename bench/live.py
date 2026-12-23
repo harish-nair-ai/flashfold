@@ -16,6 +16,8 @@ Versions:
   foldback   flashfold with profile="foldback" (byte-identical to foldback)
   tail       the last characters of the conversation, same size
   none       no context at all (how much the model guesses)
+  recall     flashfold at the same size, and the model may call `recall` once,
+             with up to --lookups requests, before it answers
 
 THIS SENDS TRANSCRIPT TEXT TO THE MODEL PROVIDER. The cases are built from
 public transcripts (see the README). Point it at your own only if you are
@@ -44,17 +46,18 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]
 
-from flashfold import compact  # noqa: E402
+from flashfold import compact, recall  # noqa: E402
+from flashfold.recall import DESCRIPTION  # noqa: E402
 from flashfold._js import stringify  # noqa: E402
 from cases import messages_text  # noqa: E402
 
 SOURCE_CHARS = 60_000
-ARMS = ("llm", "flashfold", "foldback", "tail", "none")
+ARMS = ("llm", "flashfold", "recall", "foldback", "tail", "none")
 
 
 # ------------------------------------------------------------------ model calls
@@ -155,6 +158,12 @@ A_SYSTEM = (
     "You answer questions about a coding session using only the context given. If the context does not say, answer "
     "\"unknown\". Reply with a JSON list of short answers, one per question, in order."
 )
+R_SYSTEM = (
+    "You will have to answer questions about a coding session. The context is a compacted version of it, and you can look "
+    "things up first with a tool called `recall`. " + DESCRIPTION + " Reply with a JSON list of the calls to make now, each "
+    "{\"query\": ...} or {\"ref\": ...}, at most LOOKUPS, for the questions the context does not already answer. "
+    "Reply [] if it answers them all."
+)
 J_SYSTEM = (
     "You mark answers. For each numbered item, say whether the candidate answer means the same as the reference answer "
     "(names and numbers must match exactly; extra words are fine). Reply with a JSON list of true or false, in order."
@@ -190,6 +199,16 @@ def answer(client: Client, model: str, context: str, qs: List[dict]) -> Optional
     return [str(x) for x in items][: len(qs)] + ["unknown"] * max(0, len(qs) - len(items))
 
 
+def answer_with_recall(client: Client, model: str, context: str, archive: Any, qs: List[dict], lookups: int) -> Optional[List[str]]:
+    """The model asks ``recall`` for what it is missing, then answers from the context and what came back."""
+    listing = "\n".join(f"{i + 1}. {q['question']}" for i, q in enumerate(qs))
+    calls = _json_list(client.chat(model, R_SYSTEM.replace("LOOKUPS", str(lookups)), f"Questions:\n{listing}\n\n<context>\n{context}"))
+    if calls is None:
+        return None
+    got = [f"recall({json.dumps(c)}):\n{recall(archive, c)}" for c in calls[:lookups] if isinstance(c, dict)]
+    return answer(client, model, context + "\n\n" + "\n\n".join(got), qs)
+
+
 def judge(client: Client, model: str, qs: List[dict], answers: List[str], seed: str) -> Optional[List[bool]]:
     order = list(range(len(qs)))
     random.Random(seed).shuffle(order)
@@ -205,18 +224,30 @@ def judge(client: Client, model: str, qs: List[dict], answers: List[str], seed: 
     return marks
 
 
-def versions(case: dict) -> Dict[str, str]:
+_BASE64 = re.compile(r'"data":"[A-Za-z0-9+/=]{100,}"')
+
+
+def shown(messages: List[Any]) -> str:
+    """Compacted messages as text. The model under test reads text only, so image data becomes a marker."""
+    return _BASE64.sub('"data":"[image]"', stringify(messages))
+
+
+def versions(case: dict, share: float = 0.0) -> Tuple[Dict[str, str], Any]:
     budget = case["budget"]
     h = case["history"]
+    if share:
+        budget = max(budget, int(share * compact(h, budget=budget, force=True).stats.input_tokens))
     full = messages_text(h)
+    folded = compact(h, budget=budget, force=True)
     out = {
         "llm": case.get("llmText") or case.get("summary", ""),
-        "flashfold": stringify(compact(h, budget=budget, force=True).messages),
-        "foldback": stringify(compact(h, budget=budget, force=True, profile="foldback").messages),
+        "flashfold": shown(folded.messages),
+        "recall": shown(folded.messages),
+        "foldback": shown(compact(h, budget=budget, force=True, profile="foldback").messages),
         "tail": full[-budget * 4:],
         "none": "",
     }
-    return out
+    return out, folded.archive
 
 
 def main(argv: Optional[List[str]] = None) -> None:
@@ -229,6 +260,9 @@ def main(argv: Optional[List[str]] = None) -> None:
     ap.add_argument("--limit", type=int, default=20)
     ap.add_argument("--questions", type=int, default=12)
     ap.add_argument("--arms", default=",".join(ARMS))
+    ap.add_argument("--part", default="recent", choices=("recent", "old"), help="ask about the last 60,000 characters, or the last 60,000 of the first 60%%")
+    ap.add_argument("--share", type=float, default=0.0, help="compact to this share of the history instead of the summary's size (fold() uses 0.4 of the window)")
+    ap.add_argument("--lookups", type=int, default=6, help="recall requests the recall arm may make")
     ap.add_argument("--out", default="live.json")
     ap.add_argument("--cache", default=".live-cache")
     ap.add_argument("--dry-run", action="store_true")
@@ -250,14 +284,20 @@ def main(argv: Optional[List[str]] = None) -> None:
     asked = 0
     per_case = []
     for n, c in enumerate(cases):
-        source = messages_text(c["history"])[-SOURCE_CHARS:]
+        source = messages_text(c["history"])
+        if a.part == "old":  # the part a recent-messages window has mostly lost
+            source = source[: int(len(source) * 0.6)]
+        source = source[-SOURCE_CHARS:]
         qs = questions(client, a.model, source, a.questions)
         if not qs:
             continue
-        vs = versions(c)
+        vs, archive = versions(c, a.share)
         row = {"file": c["file"], "k": c["k"], "questions": len(qs), "right": {}}
         for arm in arms:
-            ans = answer(client, a.model, vs[arm], qs)
+            if arm == "recall":
+                ans = answer_with_recall(client, a.model, vs[arm], archive, qs, a.lookups)
+            else:
+                ans = answer(client, a.model, vs[arm], qs)
             if ans is None:
                 continue
             marks = judge(client, judge_model, qs, ans, f"{c['file']}:{c['k']}:{arm}")
