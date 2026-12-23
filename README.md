@@ -42,13 +42,13 @@ Even with a 1M token window, every turn re-sends the whole history: you pay for 
 **flashfold does the same job with plain code.** The latest messages stay word for word, everything older becomes a compact digest, and nothing is thrown away: the agent can read any of it back with a `recall` tool.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/harish-nair-ai/flashfold/main/docs/assets/results.svg" alt="Names the agent needed later, still in context: flashfold 81.8% in 79 ms, foldback 50.6%, the model's own summary 34.4% in 68.6 s, last N tokens 25.5%" width="720">
+  <img src="https://raw.githubusercontent.com/harish-nair-ai/flashfold/main/docs/assets/results.svg" alt="Names the agent needed later, still in context: flashfold 81.4% in 79 ms, foldback 50.6%, the model's own summary 34.4% in 68.6 s, last N tokens 25.5%" width="720">
 </p>
 
 |  | flashfold | Model's own summary |
 |---|:---:|:---:|
 | Time to compact | **79 ms** | 68.6 s |
-| Names the agent needed later, still in context | **81.8%** | 34.4% |
+| Names the agent needed later, still in context | **81.4%** | 34.4% |
 | Cost | **free** | a model call over the whole chat |
 | Same input gives the same output | **yes** | no |
 | Can read back what was cut | **yes** | no |
@@ -125,7 +125,7 @@ Keep appending to your own `history`, never to `result.messages`. flashfold rebu
 **Try it without an API key:** [`examples/quickstart.py`](https://github.com/harish-nair-ai/flashfold/blob/main/examples/quickstart.py) folds a made-up 160,000 token coding session for a 32k model.
 
 ```text
-302 messages in, 16 out, about 11,557 tokens
+302 messages in, 24 out, about 15,199 tokens
 ```
 
 ## Usage
@@ -372,12 +372,12 @@ Each case is a point where a real Claude Code session was compacted. The score i
 
 | Held-out test | flashfold | foldback | Model's summary | Last N tokens |
 |---|:---:|:---:|:---:|:---:|
-| 135 recorded compactions (247 items) | **81.8%** | 50.6% | 34.4% | 25.5% |
+| 135 recorded compactions (247 items) | **81.4%** | 50.6% | 34.4% | 25.5% |
 | 1,174 cut points in long sessions (17,135 items) | **91.7%** | 71.5% | n/a | 58.3% |
 | A different kind of agent: math research (278 items) | **75.2%** | 52.2% | n/a | 45.0% |
 | Median time per compaction | 79 ms | 65 ms | 68.6 s | 2 ms |
 
-By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%), 84% of code names (61%) and 73% of paths (29.5%).
+By kind, on recorded compactions flashfold keeps 89% of file names (foldback 60%), 83% of code names (61%) and 73% of paths (29.5%).
 
 **Known limits**
 

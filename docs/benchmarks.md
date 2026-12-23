@@ -33,12 +33,12 @@ By kind, on the recorded compactions:
 | Kind | flashfold | foldback |
 |---|:---:|:---:|
 | File names | 89% | 60% |
-| Code names | 84% | 61% |
+| Code names | 83% | 61% |
 | Paths | 73% | 29.5% |
 
 Raw numbers: [`bench/heldout-results.json`](../bench/heldout-results.json).
 
-The first three rows are from version 0.2.0, which was scored on the test split once. Version 0.1.1 scored 81.8%, 91.7% and 75.2%: one item of the 247 differs, because 0.2.0 gives more of the budget to recent messages. The other rows and the table by kind are from version 0.1.1. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
+The first three rows are from version 0.2.0, which was scored on the test split once. Version 0.1.1 scored 81.8%, 91.7% and 75.2%: one item of the 247 differs, because 0.2.0 gives more of the budget to recent messages. The times are from version 0.1.1; the speed did not change. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
 
 ## Speed inside an agent loop
 

@@ -80,7 +80,7 @@ class Client:
         path = self.cache / f"{key}.json"
         if path.exists():
             self.cached += 1
-            return json.loads(path.read_text())["text"]
+            return json.loads(path.read_text(encoding="utf-8"))["text"]
         self.tokens_in += (len(system) + len(user)) // 4
         if self.dry:
             return None
@@ -89,7 +89,7 @@ class Client:
         else:
             text = self._post(body)
         self.sent += 1
-        path.write_text(json.dumps({"text": text}))
+        path.write_text(json.dumps({"text": text}), encoding="utf-8")
         return text
 
     def _post(self, body: Dict[str, Any]) -> str:
@@ -338,7 +338,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         "perCase": per_case,
         "requests": {"sent": client.sent, "cached": client.cached},
     }
-    Path(a.out).write_text(json.dumps(result, indent=2))
+    Path(a.out).write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps({k: round(v, 3) for k, v in result["accuracy"].items()}), f"over {asked} questions in {len(per_case)} cases")
 
 

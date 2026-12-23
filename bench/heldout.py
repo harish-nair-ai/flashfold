@@ -40,7 +40,7 @@ def main() -> None:
             "cutsBySource": {k: (v[1] / max(1, v[0]), v[0]) for k, v in src.items()},
         }
         print(name, json.dumps(res[name]), flush=True)
-    Path(a.out).write_text(json.dumps(res, indent=1))
+    Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
