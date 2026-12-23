@@ -13,6 +13,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from ._js import is_obj, jre, last_index, okeys, trim
+from ._scan import heredoc_bodies
 from .ledger import checklist_of, error_line, input_command, input_paths, op_of
 from .normalize import stated_exit, unwrap_result
 from .turns import CallInfo, Note, Turn
@@ -595,7 +596,6 @@ def change_gist(input: Any, cap: int) -> str:
     return " ⏎ ".join(picked) + (f" (+{more} lines)" if more > 0 else "")
 
 
-HEREDOC = jre(r"""<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?[^\n]*\n([\s\S]*?)\n\s*\1\b""", "g")
 LONG_QUOTE = jre(r"""(?:-m|--message|--body|--title|--notes|-F\s+\w+=)\s*(?:"((?:[^"\\]|\\.){40,})"|'([^']{40,})')""", "g")
 _ESC_NL = jre(r"\\n", "g")
 _ESC_CH = jre(r"""\\(["'`$])""", "g")
@@ -621,7 +621,7 @@ def said_in(command: str) -> List[str]:
     if len(command) < 60:
         return []
     cmd = command[:12_000] if len(command) > 12_000 else command
-    texts: List[str] = [m.group(2) for m in HEREDOC.finditer(cmd)]
+    texts: List[str] = heredoc_bodies(cmd)
     for m in LONG_QUOTE.finditer(cmd):
         g = m.group(1) if m.group(1) is not None else (m.group(2) if m.group(2) is not None else "")
         texts.append(_ESC_CH.sub(lambda mm: mm.group(1), _ESC_NL.sub("\n", g)))

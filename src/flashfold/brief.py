@@ -13,6 +13,7 @@ import math
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 from ._js import jre, trim
+from ._scan import strip_between
 from .ledger import input_strings
 from .lines import words_of
 from .normalize import detect_format, normalize
@@ -46,18 +47,15 @@ def _terms_of(text: str, cap: int) -> List[str]:
     return out
 
 
-_BRIEF_BLOCK = jre(r"<foldback-brief>[\s\S]*?<\/foldback-brief>\s*", "g")
-_FLASH_BRIEF_BLOCK = jre(r"<flashfold-brief>[\s\S]*?<\/flashfold-brief>\s*", "g")
 _WS = jre(r"\s+", "g")
 _DIGIT_OR_US = jre(r"\d|_")
 
 
 def strip_brief(text: str) -> str:
     """Take out a brief put in front of an earlier message: it is not part of what was said."""
-    if "<foldback-brief>" in text:
-        text = _BRIEF_BLOCK.sub("", text)
-    if "<flashfold-brief>" in text:
-        text = _FLASH_BRIEF_BLOCK.sub("", text)
+    for tag in ("foldback-brief", "flashfold-brief"):
+        if f"<{tag}>" in text:
+            text = strip_between(text, f"<{tag}>", f"</{tag}>")
     return text
 
 
@@ -80,8 +78,8 @@ class _Index:
         self.post = post
 
 
-def _build_index(archive: Archive) -> _Index:
-    v = view(archive)
+def _build_index(archive: Archive, full: bool) -> _Index:
+    v = view(archive, full)
     lines: List[_Line] = []
     post: Dict[str, List[int]] = {}
 
@@ -127,13 +125,13 @@ def _build_index(archive: Archive) -> _Index:
                         add(m.index, bi, at, l[s : s + line_max])
                         at += 1
                         s += line_max
-    return _Index(archive_key(archive), lines, post)
+    return _Index(archive_key(archive, full), lines, post)
 
 
-def _index_of(archive: Archive) -> _Index:
+def _index_of(archive: Archive, full: bool) -> _Index:
     ix = archive._index
-    if ix is None or ix.key != archive_key(archive):
-        ix = _build_index(archive)
+    if ix is None or ix.key != archive_key(archive, full):
+        ix = _build_index(archive, full)
         archive._index = ix
     return ix
 
@@ -168,7 +166,8 @@ def rebrief(
     """
     count = count_tokens or estimate_tokens
     mt = max(40, math.floor(max_tokens if max_tokens is not None else 600))
-    ix = _index_of(archive)
+    full = tag != "foldback"
+    ix = _index_of(archive, full)
     n = len(ix.lines)
     if n == 0:
         return ""
@@ -260,7 +259,7 @@ def rebrief(
     if not chosen:
         return ""
     chosen.sort()
-    v = view(archive)
+    v = view(archive, full)
     out = [header]
     last = ""
     for i in chosen:

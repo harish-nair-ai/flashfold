@@ -29,6 +29,8 @@ from .compact import compact
 from .store import Store
 
 PROTOCOL_VERSION = "2025-06-18"
+#: Versions whose tool calls look the way this server answers them.
+PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", PROTOCOL_VERSION)
 
 _TOOLS: List[Dict[str, Any]] = [
     {
@@ -120,13 +122,15 @@ class Sessions:
         self.root = Path(root) if root is not None else _default_root()
         path = Path(db) if db is not None else _default_db()
         if str(path) != ":memory:":
-            path.parent.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # The index holds the text of private sessions, so only its owner may read it.
+            os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+            os.chmod(path, 0o600)
         self.store = Store(str(path))
         with self.store._lock:
             self.store._db.execute(
                 "CREATE TABLE IF NOT EXISTS cc_files (session TEXT PRIMARY KEY, path TEXT NOT NULL, project TEXT NOT NULL, stamp TEXT NOT NULL, mtime REAL NOT NULL)"
             )
-            self.store._db.commit()
 
     def _files(self) -> List[Tuple[str, Path, str]]:
         if not self.root.is_dir():
@@ -151,23 +155,23 @@ class Sessions:
                 continue
             try:
                 messages = read_claude_code(path)
-            except (OSError, ValueError):
+                if messages:
+                    self.store.save(sid, messages, format="anthropic")
+            except Exception as e:  # one bad transcript must not hide the others; it is tried again next time
+                print(f"flashfold: could not index {path}: {e!r}", file=sys.stderr)
                 continue
             read += 1
-            if messages:
-                self.store.save(sid, messages, format="anthropic")
             with self.store._lock:
                 self.store._db.execute(
                     "INSERT OR REPLACE INTO cc_files (session, path, project, stamp, mtime) VALUES (?,?,?,?,?)",
                     (sid, str(path), project, stamp, st.st_mtime),
                 )
-                self.store._db.commit()
         return read
 
     def _rows(self, project: Optional[str]) -> List[Tuple[str, str, float]]:
         with self.store._lock:
             rows = list(self.store._db.execute("SELECT session, project, mtime FROM cc_files ORDER BY mtime DESC"))
-        if project:
+        if isinstance(project, str) and project:
             p = project.lower()
             rows = [r for r in rows if p in r[1].lower()]
         return rows
@@ -180,10 +184,8 @@ class Sessions:
             return "Give a search query."
         limit = _clamp(args.get("limit"), 8, 30)
         project = args.get("project")
-        allowed = {r[0] for r in self._rows(project)} if project else None
-        hits = self.store.search(query, limit=limit * 4 if allowed is not None else limit)
-        if allowed is not None:
-            hits = [h for h in hits if h.session in allowed][:limit]
+        within = [r[0] for r in self._rows(project)] if isinstance(project, str) and project else None
+        hits = self.store.search(query, session=within, limit=limit)
         if not hits:
             return f'No past session matches "{query}".'
         lines = [f'{len(hits)} result{"" if len(hits) == 1 else "s"} for "{query}":']
@@ -212,7 +214,7 @@ class Sessions:
         if archive is None:
             return f'No session "{sid}". Use list_sessions or search_sessions to find one.'
         budget = _clamp(args.get("budget"), 4000, 50_000)
-        r = compact(archive.messages, budget=budget, force=True)
+        r = compact(archive.messages, budget=budget, force=True, _digest_only=True)
         return r.digest or "This session is short; read it with recall."
 
     def recall(self, args: Dict[str, Any]) -> str:
@@ -231,7 +233,7 @@ def _reply(out: TextIO, msg_id: Any, result: Any = None, error: Optional[Dict[st
         body["error"] = error
     else:
         body["result"] = result
-    out.write(json.dumps(body, ensure_ascii=False) + "\n")
+    out.write(json.dumps(body) + "\n")
     out.flush()
 
 
@@ -249,18 +251,25 @@ def serve(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, sessions: Opti
         if not line:
             continue
         try:
+            if any("\ud800" <= c <= "\udfff" for c in line):
+                raise ValueError("not UTF-8")
             msg = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             _reply(stdout, None, error={"code": -32700, "message": "Parse error"})
             continue
         if not isinstance(msg, dict):
+            _reply(stdout, None, error={"code": -32600, "message": "Invalid Request"})
             continue
-        method, msg_id, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
+        method, msg_id = msg.get("method"), msg.get("id")
+        params = {} if msg.get("params") is None else msg["params"]
         if msg_id is None:  # a notification
+            continue
+        if not isinstance(params, dict):
+            _reply(stdout, msg_id, error={"code": -32602, "message": "params must be an object"})
             continue
         if method == "initialize":
             _reply(stdout, msg_id, {
-                "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
+                "protocolVersion": params["protocolVersion"] if params.get("protocolVersion") in PROTOCOL_VERSIONS else PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "flashfold", "version": __version__},
                 "instructions": "Search and read past Claude Code sessions on this machine.",
@@ -271,13 +280,17 @@ def serve(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, sessions: Opti
             _reply(stdout, msg_id, {"tools": _TOOLS})
         elif method == "tools/call":
             name = params.get("name")
-            fn = handlers.get(name)
+            args = {} if params.get("arguments") is None else params["arguments"]
+            fn = handlers.get(name) if isinstance(name, str) else None
+            if not isinstance(args, dict):
+                _reply(stdout, msg_id, error={"code": -32602, "message": "arguments must be an object"})
+                continue
             if fn is None:
                 _reply(stdout, msg_id, error={"code": -32602, "message": f"Unknown tool: {name}"})
                 continue
             try:
                 s.sync()
-                text, is_error = fn(params.get("arguments") or {}), False
+                text, is_error = fn(args), False
             except Exception as e:  # report to the model rather than crash the server
                 text, is_error = f"flashfold error: {e}", True
             _reply(stdout, msg_id, {"content": [{"type": "text", "text": text}], "isError": is_error})

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from ._js import UNDEF, is_obj, jre, js_number, nullish, okeys, parse_json, stringify, to_plain, trim, trim_start
+from ._scan import strip_tagged
 from .types import Block, Msg
 
 CALL_TYPES = frozenset(["tool_use", "server_tool_use", "mcp_tool_use"])
@@ -53,30 +54,40 @@ AI_SDK_PARTS = frozenset(
 )
 
 
+def _peek(o: Any, key: str) -> Any:
+    """One field of a message or part, dict or SDK object, without converting the whole of it."""
+    if is_obj(o):
+        return o.get(key, UNDEF)
+    if o is None or isinstance(o, (str, int, float, list)):
+        return UNDEF
+    if isinstance(o, Mapping):
+        return o.get(key, UNDEF)
+    v = getattr(o, key, UNDEF)
+    if v is UNDEF and not hasattr(o, "type") and not hasattr(o, "role"):
+        p = to_plain(o)  # an object that shows its fields only when converted
+        return p.get(key, UNDEF) if is_obj(p) else UNDEF
+    return v
+
+
 def detect_format(messages: Sequence[Any]) -> str:
     """Guess the shape of a message array. A plain text chat is valid in all of them."""
     openai = False
     anthropic = False
     responses = False
     for m in messages:
-        m = to_plain(m)
-        if not is_obj(m):
-            continue
-        mt = m.get("type", UNDEF)
+        mt = _peek(m, "type")
         if mt == "message":
             responses = True
         elif is_responses_item(mt):
             return "responses"
-        role = m.get("role", UNDEF)
-        content = m.get("content", UNDEF)
+        role = _peek(m, "role")
+        content = _peek(m, "content")
         if isinstance(content, list):
             for b in content:
-                if not is_obj(b):
-                    continue
-                t = b.get("type", UNDEF)
+                t = _peek(b, "type")
                 if not isinstance(t, str):
                     continue
-                if t in AI_SDK_PARTS or (t == "image" and "image" in b) or (t == "file" and "mediaType" in b):
+                if t in AI_SDK_PARTS or (t == "image" and _peek(b, "image") is not UNDEF) or (t == "file" and _peek(b, "mediaType") is not UNDEF):
                     return "ai-sdk"
                 if t in RESPONSES_PARTS:
                     return "responses"
@@ -84,7 +95,7 @@ def detect_format(messages: Sequence[Any]) -> str:
                     anthropic = True
                 elif t == "image_url" or t == "input_audio":
                     openai = True
-        if role == "tool" or role == "function" or isinstance(m.get("tool_calls", UNDEF), list) or is_obj(m.get("function_call", UNDEF)):
+        if role == "tool" or role == "function" or isinstance(_peek(m, "tool_calls"), list) or not (nullish(_peek(m, "function_call")) or isinstance(_peek(m, "function_call"), str)):
             openai = True
     if anthropic:
         return "anthropic"
@@ -93,14 +104,30 @@ def detect_format(messages: Sequence[Any]) -> str:
     if responses:
         return "responses"
     for m in messages:
-        m = to_plain(m)
-        if is_obj(m) and m.get("role") == "developer":
+        if _peek(m, "role") == "developer":
             return "openai"
     return "anthropic"
 
 
-def text_of(content: Any) -> str:
-    """Flatten any content value (string, block array, nested tool result) to plain text."""
+def written_part(b: Any) -> Optional[str]:
+    """The text of a part that holds text of its own without being a text part: a plain text document, a search result."""
+    if not is_obj(b):
+        return None
+    if b.get("type") == "search_result":
+        body, name = b.get("content"), b.get("source")
+    elif b.get("type") == "document" and is_obj(b.get("source")) and b["source"].get("type") in ("text", "content"):
+        src = b["source"]
+        body, name = src.get("data") if src["type"] == "text" else src.get("content"), b.get("context")
+    else:
+        return None
+    return "\n".join(x for x in (b.get("title"), name, text_of(body, True)) if isinstance(x, str) and x)
+
+
+def text_of(content: Any, full: bool = False) -> str:
+    """Flatten any content value (string, block array, nested tool result) to plain text.
+
+    ``full`` reads the text of documents and search results too, which foldback leaves out.
+    """
     if isinstance(content, str):
         return content
     if nullish(content):
@@ -114,12 +141,15 @@ def text_of(content: Any) -> str:
             elif is_obj(b):
                 t = b.get("text", UNDEF)
                 ty = b.get("type", UNDEF)
-                if isinstance(t, str):
+                written = written_part(b) if full else None
+                if written is not None:
+                    parts.append(written)
+                elif isinstance(t, str):
                     parts.append(t)
                 elif isinstance(ty, str) and ty in MEDIA_TYPES:
                     parts.append(f"[{ty}]")
                 elif "content" in b:
-                    parts.append(text_of(b["content"]))
+                    parts.append(text_of(b["content"], full))
                 else:
                     parts.append(safe_json(b))
         return "\n".join(parts)
@@ -136,7 +166,7 @@ def text_of(content: Any) -> str:
         return js_string_number(content)
     p = to_plain(content)
     if p is not content:
-        return text_of(p)
+        return text_of(p, full)
     return str(content)
 
 
@@ -202,7 +232,7 @@ def _get(o: Dict[str, Any], k: str) -> Any:
     return o.get(k, UNDEF)
 
 
-def _push_content(blocks: List[Block], content: Any) -> None:
+def _push_content(blocks: List[Block], content: Any, full: bool = False) -> None:
     if isinstance(content, str):
         if content:
             blocks.append(Block("text", content))
@@ -251,11 +281,13 @@ def _push_content(blocks: List[Block], content: Any) -> None:
             blocks.append(
                 Block(
                     "result",
-                    text_of(_get(b, "content")),
+                    text_of(_get(b, "content"), full),
                     id=tid if isinstance(tid, str) else None,
                     error=b.get("is_error") is True,
                 )
             )
+        elif full and (written := written_part(b)) is not None:
+            blocks.append(Block("other", written, name=t))
         elif t in MEDIA_TYPES:
             blocks.append(Block("media", f"[{t}]"))
         else:
@@ -521,10 +553,11 @@ def _ai_sdk_message(m: Dict[str, Any], msg: Msg) -> None:
             msg.blocks.append(Block("other", ""))
 
 
-def normalize(messages: Sequence[Any], fmt: str) -> List[Msg]:
+def normalize(messages: Sequence[Any], fmt: str, full: bool = False) -> List[Msg]:
     """Turn a message array in any supported shape into one common shape.
 
     Message ``i`` of the output always describes message ``i`` of the input.
+    ``full`` also reads text documents and search results (see ``text_of``).
     """
     out: List[Msg] = []
     calls: Dict[str, Block] = {}
@@ -545,13 +578,13 @@ def normalize(messages: Sequence[Any], fmt: str) -> List[Msg]:
                 msg.blocks.append(
                     Block(
                         "result",
-                        text_of(_get(m, "content")),
+                        text_of(_get(m, "content"), full),
                         id=tcid if isinstance(tcid, str) else None,
                         name=name if isinstance(name, str) else None,
                     )
                 )
             else:
-                _push_content(msg.blocks, _get(m, "content"))
+                _push_content(msg.blocks, _get(m, "content"), full)
                 refusal = m.get("refusal")
                 if isinstance(refusal, str) and refusal:
                     msg.blocks.append(Block("text", refusal))
@@ -605,10 +638,6 @@ def normalize(messages: Sequence[Any], fmt: str) -> List[Msg]:
     return out
 
 
-INJECTED = jre(r"<([a-z][a-z0-9]*[-_][a-z0-9_-]*)\b[^>]*>[\s\S]*?<\/\1>", "gi")
-INJECTED_SELF_CLOSING = jre(r"<[a-z][a-z0-9]*[-_][a-z0-9_-]*\b[^>]*\/>", "gi")
-
-
 def default_human_text(text: str) -> str:
     """The part of a user message a person typed.
 
@@ -618,7 +647,7 @@ def default_human_text(text: str) -> str:
     """
     if "<" not in text:
         return trim(text)
-    return trim(INJECTED_SELF_CLOSING.sub("", INJECTED.sub("", text)))
+    return trim(strip_tagged(text))
 
 
 __all__ = [

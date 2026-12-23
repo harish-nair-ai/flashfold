@@ -9,7 +9,7 @@ import re
 from itertools import islice
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
-from ._js import jre, trim
+from ._js import deep_plain, jre, trim
 from .normalize import default_human_text, normalize
 from .render import clip, is_digest, share_out
 from .stem import stem
@@ -26,7 +26,7 @@ class View:
         self.key = key
 
 
-def archive_key(archive: Archive) -> Any:
+def archive_key(archive: Archive, full: bool = True) -> Any:
     """What a cached view of an archive is valid for.
 
     The TypeScript package keys its caches on the number of messages only, so
@@ -35,14 +35,14 @@ def archive_key(archive: Archive) -> Any:
     last message, which catches the usual edits at no cost.
     """
     ms = archive.messages
-    return (archive.format, id(ms), len(ms), id(ms[0]) if ms else 0, id(ms[-1]) if ms else 0)
+    return (archive.format, full, id(ms), len(ms), id(ms[0]) if ms else 0, id(ms[-1]) if ms else 0)
 
 
-def view(archive: Archive) -> View:
-    key = archive_key(archive)
+def view(archive: Archive, full: bool = True) -> View:
+    key = archive_key(archive, full)
     v = archive._view
     if v is None or v.key != key:
-        v = View(normalize(archive.messages, archive.format), key)
+        v = View(normalize([deep_plain(m) for m in archive.messages] if full else archive.messages, archive.format, full), key)
         archive._view = v
     return v
 
@@ -59,7 +59,7 @@ def label(m: Msg, b: Block) -> str:
         return f"result{f' of {b.name}' if b.name is not None else ''}{' (failed)' if b.error is True else ''}"
     if k == "media":
         return "media"
-    return "other"
+    return b.name or "other"
 
 
 class _Piece:
@@ -99,6 +99,23 @@ _FILLER = frozenset(
     "who whose why will with would you your".split()
 )
 _PLAIN = jre(r"^[a-z]{5,}$")
+_HYPHENED = jre(r"^[a-z0-9]+(?:-[a-z0-9]+)+$")
+#: Different words looked for in one search.
+MAX_TERMS = 64
+
+
+def _words(query: str) -> List[str]:
+    """The different words of a query, each without the punctuation that ends a sentence.
+
+    A hyphenated word is looked for as it is and as its parts, so retry-limit finds "retry limit".
+    """
+    out: Dict[str, None] = {}
+    for t in _SPLIT.split(query):
+        t = t.rstrip(".") if len(t.strip(".")) > 0 else ""
+        for w in [t, *t.split("-")] if _HYPHENED.match(t) else [t]:
+            if len(w) >= 2:
+                out[w] = None
+    return list(out)
 
 
 def _root(term: str) -> str:
@@ -112,7 +129,13 @@ def _root(term: str) -> str:
 
 
 def _whole_root(term: str, root: str) -> Any:
-    ending = "" if root == term and not _PLAIN.match(term) else r"[a-z]{0,4}"
+    """Matches the word itself in any of its forms, not a longer word that starts the same (retry, but not retrieve)."""
+    if not _PLAIN.match(term):
+        ending = ""
+    elif stem(term) == root + "y":
+        ending = r"(?:y|ys|ying|ies|ied|iers?|yings?)"
+    else:
+        ending = r"[a-z]{0,4}"
     return re.compile(r"(?<![a-z0-9_])" + re.escape(root) + ending + r"(?![a-z0-9_])")
 
 
@@ -199,37 +222,45 @@ MATCHES = 200
 def _search(v: View, query: str, max_chars: int) -> str:
     """The places in the archive where the query's rare words stand closest together."""
     q = trim(query.lower())
-    asked = list(dict.fromkeys(t for t in _SPLIT.split(q) if len(t) >= 2))
+    asked = _words(q)
     if not asked:
         return "Give a search query of at least two characters."
     # Filler words match nearly every block, so they are left out while the query says anything else.
-    about = [t for t in asked if t not in _FILLER] or asked
+    about = ([t for t in asked if t not in _FILLER] or asked)[:MAX_TERMS]
     roots = {_root(t): i for i, t in reversed(list(enumerate(about)))}
     terms = sorted(roots, key=lambda r: roots[r])
     tests = [_whole_root(about[roots[r]], r) for r in terms]
+    # Inside a longer name the word is looked for by its root, or as it was asked where the root is too short to mean it.
+    inner = [about[roots[r]] if stem(about[roots[r]]) == r + "y" else r for r in terms]
+    # System messages before the conversation are always in view; the ones given later can have been folded away.
+    head = 0
+    while head < len(v.msgs) and v.msgs[head].role == "system":
+        head += 1
     found: List[tuple] = []
     df = [0] * len(terms)
-    for m in v.msgs:
-        if m.role == "system":
-            continue
+    for m in v.msgs[head:]:
         for bi, b in enumerate(m.blocks):
             if not b.text or b.kind == "thinking" or (b.kind == "text" and is_digest(b.text)):
                 continue
             lower = b.text.lower()
             at: List[tuple] = []
             for ti, t in enumerate(terms):
-                p = lower.find(t)
-                if p == -1:
+                if t not in lower:
                     continue
-                df[ti] += 1
                 word = about[roots[t]]
                 whole = [(x.start(), ti, 1.0 if x.group(0) == word else 0.8) for x in islice(tests[ti].finditer(lower), MATCHES)]
                 if whole:
                     at.extend(whole)
                 else:
-                    while p != -1 and len(at) < MATCHES * len(terms):
+                    p = lower.find(inner[ti])
+                    if p == -1:
+                        continue
+                    for _ in range(MATCHES):
                         at.append((p, ti, 0.5))
-                        p = lower.find(t, p + len(t))
+                        p = lower.find(inner[ti], p + len(inner[ti]))
+                        if p == -1:
+                            break
+                df[ti] += 1
             if at:
                 at.sort()
                 found.append((m.index, bi, lower, at))
@@ -294,6 +325,8 @@ def _int_opt(v: Any, default: int) -> int:
         f = float(v)
     except (TypeError, ValueError):
         return default
+    except OverflowError:
+        return 2**53 if v > 0 else default
     if math.isnan(f):
         return default
     if math.isinf(f):
@@ -341,7 +374,7 @@ def recall(
         mc = req.get("max_chars")
     max_c = max(200, _int_opt(mc, 6000))
     off = max(0, _int_opt(req.get("offset"), 0))
-    v = view(archive)
+    v = view(archive, profile != "foldback")
 
     r = req.get("ref")
     if isinstance(r, str) and len(trim(r)) > 0:
@@ -349,6 +382,8 @@ def recall(
         if mm is None:
             return f'"{r}" is not a ref. Refs look like t12, m340 or m340.2.'
         kind = mm.group(1).lower()
+        if max(len(mm.group(2)), len(mm.group(3) or "")) > 15:
+            return f"There is no such ref. The archive has {len(v.msgs)} messages."
         a = int(mm.group(2))
         if kind == "t":
             if v.turns is None:

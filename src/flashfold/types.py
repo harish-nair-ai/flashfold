@@ -110,6 +110,8 @@ class CompactResult:
     #: Keep this. ``recall`` and the next ``compact`` call need it.
     archive: Archive
     stats: CompactStats
+    #: For each message returned, the index of the history message it stands for: -1 for the digest.
+    sources: List[int] = field(default_factory=list)
 
 
 @dataclass

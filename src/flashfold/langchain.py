@@ -27,6 +27,7 @@ except ImportError as e:  # pragma: no cover - only without the extra
 
 from ._js import is_obj
 from .fold import FoldCache, fold
+from .normalize import MEDIA_TYPES
 from .recall import DESCRIPTION, recall
 from .types import Archive
 
@@ -49,8 +50,18 @@ def _text_of(content: Any) -> str:
     return "\n".join(out)
 
 
-def to_chat(m: BaseMessage) -> Dict[str, Any]:
-    """A LangChain message as an OpenAI Chat Completions message, which is what the folding reads."""
+def _tool_content(content: Any) -> Any:
+    """A tool result's text, or its parts when there are images among them."""
+    if isinstance(content, list) and any(is_obj(p) and p.get("type") in MEDIA_TYPES for p in content):
+        return [{"type": "text", "text": p} if isinstance(p, str) else p for p in content]
+    return _text_of(content)
+
+
+def to_chat(m: BaseMessage, media: bool = True) -> Dict[str, Any]:
+    """A LangChain message as an OpenAI Chat Completions message, which is what the folding reads.
+
+    ``media=False`` leaves images out of tool results, as foldback does.
+    """
     kind = getattr(m, "type", "")
     if kind == "ai":
         calls = list(getattr(m, "tool_calls", None) or [])
@@ -70,7 +81,7 @@ def to_chat(m: BaseMessage) -> Dict[str, Any]:
             ]
         return out
     if kind == "tool":
-        return {"role": "tool", "tool_call_id": getattr(m, "tool_call_id", None), "content": _text_of(m.content)}
+        return {"role": "tool", "tool_call_id": getattr(m, "tool_call_id", None), "content": _tool_content(m.content) if media else _text_of(m.content)}
     if kind in ("system", "developer"):
         return {"role": "system", "content": m.content}
     return {"role": "user", "content": m.content}
@@ -89,7 +100,8 @@ def _args(s: Any) -> Optional[Dict[str, Any]]:
 class _Chats:
     """Each LangChain message keeps one converted copy, so the fold cache recognises it next turn."""
 
-    def __init__(self, limit: int = 100_000) -> None:
+    def __init__(self, media: bool = True, limit: int = 100_000) -> None:
+        self._media = media
         self._map: Dict[int, Any] = {}
         self._limit = limit
 
@@ -97,7 +109,7 @@ class _Chats:
         hit = self._map.get(id(m))
         if hit is not None and hit[0] is m:
             return hit[1]
-        chat = to_chat(m)
+        chat = to_chat(m, self._media)
         if len(self._map) >= self._limit:
             self._map.clear()
         self._map[id(m)] = (m, chat)
@@ -156,7 +168,7 @@ class FoldMiddleware(AgentMiddleware):
                 raise TypeError(f"FoldMiddleware does not take {bad!r}")
         self._options = dict(options, human_text=human_text, recall_tool_name=recall_tool_name)
         self._options.setdefault("cache", FoldCache())
-        self._chats = _Chats()
+        self._chats = _Chats(media=self._options.get("profile") != "foldback")
         self._human_text = human_text
         self.tools = [] if recall_tool_name is False else [self._recall_tool(recall_tool_name or "recall")]
 

@@ -16,7 +16,11 @@ format), a JSON lines file of messages, or a Claude Code transcript (.jsonl).
 from __future__ import annotations
 
 import argparse
+import io
 import json
+import os
+import shutil
+import sqlite3
 import sys
 from typing import Any, List, Optional, Sequence
 
@@ -29,21 +33,31 @@ from .store import Store
 
 
 def _read_history(path: str) -> List[Any]:
-    data = sys.stdin.read() if path == "-" else open(path, encoding="utf-8", errors="surrogateescape").read()
-    s = data.lstrip()
-    if s.startswith("["):
-        v = json.loads(s)
-        if not isinstance(v, list):
-            raise SystemExit("flashfold: the file is not a list of messages")
-        return v
+    if path == "-":
+        data = sys.stdin.read()
+    else:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
+            data = f.read()
+    whole: Any = None
+    try:
+        whole = json.loads(data)
+    except ValueError:
+        if data.lstrip().startswith("["):
+            raise
+    if isinstance(whole, dict) and isinstance(whole.get("messages"), list):
+        whole = whole["messages"]
+    if isinstance(whole, list):
+        return whole
     rows = []
-    for line in data.splitlines():
-        line = line.strip()
-        if line:
+    bad = 0
+    for line in data.split("\n"):  # not splitlines(): a JSON string may hold other line separators as they are
+        if line.strip():
             try:
                 rows.append(json.loads(line))
             except ValueError:
-                continue
+                bad += 1
+    if bad:
+        print(f"flashfold: skipped {bad} line{'' if bad == 1 else 's'} of {path} that {'is' if bad == 1 else 'are'} not valid JSON", file=sys.stderr)
     if any(isinstance(r, dict) and ("sessionId" in r or "parentUuid" in r) and "message" in r for r in rows[:50]):
         return parse_claude_code(data)
     if rows and all(isinstance(r, dict) for r in rows):
@@ -51,30 +65,44 @@ def _read_history(path: str) -> List[Any]:
     raise SystemExit(f"flashfold: could not read messages from {path}")
 
 
+def _write_file(path: str, data: bytes) -> None:
+    """All of the file or none of it: a run that fails leaves what was there."""
+    real = os.path.realpath(path)
+    if os.path.exists(real) and not os.path.isfile(real):  # /dev/stdout, a pipe
+        with open(real, "wb") as f:
+            f.write(data)
+        return
+    part = f"{real}.{os.getpid()}.part"
+    try:
+        with open(part, "wb") as f:
+            f.write(data)
+        if os.path.exists(real):
+            shutil.copymode(real, part)
+        os.replace(part, real)
+    except BaseException:
+        if os.path.exists(part):
+            os.remove(part)
+        raise
+
+
 def _write(text: str, out: Optional[str]) -> None:
+    # Half of an emoji cannot be written as UTF-8. As a backslash escape it still reads back from JSON.
+    data = text.encode("utf-8", "backslashreplace")
     if out:
-        with open(out, "w", encoding="utf-8") as f:
-            f.write(text)
+        _write_file(out, data)
     else:
+        text = data.decode("utf-8")
         sys.stdout.write(text if text.endswith("\n") else text + "\n")
 
 
 def _cmd_compact(a: argparse.Namespace) -> None:
     history = _read_history(a.history)
-    r = compact(history, budget=a.budget, tail_share=a.tail_share, force=a.force, profile=a.profile, format=a.format)
+    r = compact(history, budget=a.budget, tail_share=a.tail_share, force=a.force, profile=a.profile, format=a.format, _digest_only=a.digest)
     if a.archive:
         data = save_archive(r.archive, gzip=a.archive.endswith(".gz"))
-        with open(a.archive, "wb" if isinstance(data, bytes) else "w") as f:
-            f.write(data)
+        _write_file(a.archive, data if isinstance(data, bytes) else data.encode("utf-8"))
     if a.digest:
-        for m in r.messages:
-            c = m.get("content") if isinstance(m, dict) else None
-            text = c if isinstance(c, str) else (c[0].get("text") if isinstance(c, list) and c and isinstance(c[0], dict) else None)
-            if isinstance(text, str) and (text.startswith("<flashfold") or text.startswith("<foldback")):
-                _write(text, a.out)
-                break
-        else:
-            _write("(the conversation fits the budget; nothing was folded)", a.out)
+        _write(r.digest or "(the conversation fits the budget; nothing was folded)", a.out)
     else:
         _write(json.dumps(r.messages, ensure_ascii=False, indent=1), a.out)
     if a.stats:
@@ -182,7 +210,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     a = build_parser().parse_args(argv)
-    a.fn(a)
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # UTF-8 on every system, Windows consoles and pipes too
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="surrogateescape" if stream is sys.stdin else "backslashreplace")
+    try:
+        a.fn(a)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as e:
+        raise SystemExit(f"flashfold: {str(e).removeprefix('flashfold: ')}") from None
 
 
 if __name__ == "__main__":  # pragma: no cover

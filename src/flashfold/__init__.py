@@ -20,7 +20,7 @@ from .render import DEFAULT_WEIGHTS
 from .tokens import chars_per_token, estimate_fold_tokens, estimate_tokens, tiktoken_counter
 from .types import Archive, CompactResult, CompactStats, FoldResult
 
-__version__ = "0.1.3"
+__version__ = "0.2.0"
 
 __all__ = [
     "Hit",

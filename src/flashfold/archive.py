@@ -28,6 +28,8 @@ def _tag(v: Any, depth: int = 0) -> Any:
         return {TAG: "buffer", "base64": base64.b64encode(bytes(v)).decode("ascii")}
     if isinstance(v, (list, tuple)):
         return [_tag(x, depth + 1) for x in v]
+    if is_obj(v) and TAG in v:  # the caller's own data, which would read as one of ours
+        return {TAG: "object", "entries": [[k, _tag(v[k], depth + 1)] for k in okeys(v)]}
     if is_obj(v):
         return {k: _tag(v[k], depth + 1) for k in okeys(v)}
     p = to_plain(v)
@@ -45,9 +47,15 @@ def save_archive(archive: Archive, *, gzip: bool = False) -> Union[str, bytes]:
 
 
 def _untag(v: Any) -> Any:
-    if isinstance(v, dict) and isinstance(v.get(TAG), str) and isinstance(v.get("base64"), str):
-        raw = base64.b64decode(v["base64"])
-        return bytearray(raw) if v[TAG] == "buffer" else raw
+    kind = v.get(TAG) if isinstance(v, dict) and len(v) == 2 else None
+    if kind == "object" and isinstance(v.get("entries"), list):
+        return {k: x for k, x in v["entries"]}
+    if kind in ("bytes", "buffer") and isinstance(v.get("base64"), str):
+        try:
+            raw = base64.b64decode(v["base64"], validate=True)
+        except ValueError:
+            return v
+        return bytearray(raw) if kind == "buffer" else raw
     return v
 
 
