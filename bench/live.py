@@ -199,13 +199,29 @@ def answer(client: Client, model: str, context: str, qs: List[dict]) -> Optional
     return [str(x) for x in items][: len(qs)] + ["unknown"] * max(0, len(qs) - len(items))
 
 
+_CALL = re.compile(r'\{\s*"(?:query|ref)"\s*:\s*"(?:[^"\\]|\\.)*"[^{}]*\}|<parameter name="(query|ref)">([^<]*)</parameter>')
+
+
+def _calls(text: Optional[str]) -> Optional[List[dict]]:
+    """The recall requests in a reply, as JSON or in the tool-call markup some models write instead."""
+    if text is None:
+        return None
+    out = []
+    for m in _CALL.finditer(text):
+        try:
+            out.append({m.group(1): m.group(2)} if m.group(1) else json.loads(m.group(0)))
+        except ValueError:
+            continue
+    return out
+
+
 def answer_with_recall(client: Client, model: str, context: str, archive: Any, qs: List[dict], lookups: int) -> Optional[List[str]]:
     """The model asks ``recall`` for what it is missing, then answers from the context and what came back."""
     listing = "\n".join(f"{i + 1}. {q['question']}" for i, q in enumerate(qs))
-    calls = _json_list(client.chat(model, R_SYSTEM.replace("LOOKUPS", str(lookups)), f"Questions:\n{listing}\n\n<context>\n{context}"))
+    calls = _calls(client.chat(model, R_SYSTEM.replace("LOOKUPS", str(lookups)), f"Questions:\n{listing}\n\n<context>\n{context}"))
     if calls is None:
         return None
-    got = [f"recall({json.dumps(c)}):\n{recall(archive, c)}" for c in calls[:lookups] if isinstance(c, dict)]
+    got = [f"recall({json.dumps(c)}):\n{recall(archive, c)}" for c in calls[:lookups]]
     return answer(client, model, context + "\n\n" + "\n\n".join(got), qs)
 
 
