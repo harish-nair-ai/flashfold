@@ -4,6 +4,9 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Documentation
+- The README says what `recall` adds (answers right 89% of the time with it, 47% from the digest alone), that `tail_share` is a minimum, how long blocks in the kept messages are clipped (`tail_block_chars`), and that `compact` counts about 4 characters per token. The launch video and preview show 0.2.0's held-out result, 81.4%.
+
 ## [0.2.0] - 2026-12-24
 
 ### Changed
