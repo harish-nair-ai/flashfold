@@ -136,7 +136,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     if a.line_weights:
         from flashfold.weights import line_weights
 
-        with open(a.line_weights) as fh:
+        with open(a.line_weights, encoding="utf-8") as fh:
             options["line_weights"] = line_weights(json.load(fh))
     method = tail_method if a.tail else flashfold_method(**options)
     for f in a.files:

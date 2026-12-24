@@ -4,6 +4,31 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+### Changed
+- `compact` and `fold` use the whole budget. Before, room the digest had no use for was left empty (as much as a third of a `fold` budget); now it goes to more recent messages, word for word. `tail_share` is the least they get.
+- Long results in the kept messages are clipped at a sixteenth of the budget instead of always at 2,000 characters, so a `fold` of a 200k window keeps recent file reads whole.
+- `recall` search understands plain questions: filler words are left out, other forms of a word match (`retries` finds `retry`), and blocks where the query's words stand close together come first.
+- `bench/fetch_data.sh` downloads only the files the benchmark needs.
+
+### Fixed
+- The budget is a ceiling in cases where it was not: images and documents inside tool results (they were not counted at all), many tool results in one step, tool inputs made of many small values, tool arguments that are not JSON, and long messages split into parts. Media that does not fit is replaced by a line saying where `recall` finds it.
+- Clipping an OpenAI Responses tool result no longer cuts through the image data inside it, and clipping an Anthropic one no longer drops its images.
+- The caches are bounded by the text they hold as well as by their number of entries.
+- SDK message objects are held to the budget and cached by `fold` like dicts are.
+- Tool results are paired with the latest call that has their id, so servers that reuse ids in every step work. Parallel OpenAI Responses calls keep their results when a fold lands between them.
+- `system` and `developer` messages given in the middle of a conversation are kept after the digest, and `recall` finds them.
+- `fold` with a large system message no longer folds again on every call.
+- A changed system prompt is the one sent when compacting again with an archive, and an archive of another conversation is refused.
+- `session_digest` and `flashfold compact --digest` cover the newest work too.
+- `Store`: several processes can open and save at once, a failed save keeps the stored session, and half an emoji in a message is no longer an error.
+- MCP server: malformed requests get an error reply, one bad transcript does not stop the others, the project filter finds every match, and the index is readable by its owner only.
+- Command line: line separators inside JSON strings lose no messages, skipped lines are reported, `{"messages": [...]}` is read, and a failed run leaves the `--out` file as it was.
+- Long texts full of unclosed tags or heredocs no longer take seconds.
+
+`profile="foldback"` output is unchanged.
+
 ## [0.1.3] - 2026-12-20
 
 ### Changed
@@ -45,7 +70,8 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.0...v0.1.1

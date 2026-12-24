@@ -59,7 +59,7 @@ def main() -> None:
             diffs.extend(d)
             for x in d:
                 kinds[x.split(":")[0].split(".", 1)[-1].split("[")[0]] += 1
-    errs = sum(1 for l in open(sys.argv[1]) if '"__error"' in l)
+    errs = sum(1 for l in open(sys.argv[1], encoding="utf-8") if '"__error"' in l)
     print(f"records: {len(ts)}  identical: {len(ts) - bad_cases}  with differences: {bad_cases}  ts records with an error somewhere: {errs}")
     for k, v in kinds.most_common():
         print(f"  {v:6d}  {k}")

@@ -6,11 +6,13 @@ from ._jsmath import js_log
 
 import math
 import re
+from itertools import islice
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
-from ._js import jre, trim
+from ._js import deep_plain, jre, trim
 from .normalize import default_human_text, normalize
 from .render import clip, is_digest, share_out
+from .stem import stem
 from .turns import Turn, build_turns
 from .types import Archive, Block, Msg
 
@@ -24,7 +26,7 @@ class View:
         self.key = key
 
 
-def archive_key(archive: Archive) -> Any:
+def archive_key(archive: Archive, full: bool = True) -> Any:
     """What a cached view of an archive is valid for.
 
     The TypeScript package keys its caches on the number of messages only, so
@@ -33,14 +35,14 @@ def archive_key(archive: Archive) -> Any:
     last message, which catches the usual edits at no cost.
     """
     ms = archive.messages
-    return (archive.format, id(ms), len(ms), id(ms[0]) if ms else 0, id(ms[-1]) if ms else 0)
+    return (archive.format, full, id(ms), len(ms), id(ms[0]) if ms else 0, id(ms[-1]) if ms else 0)
 
 
-def view(archive: Archive) -> View:
-    key = archive_key(archive)
+def view(archive: Archive, full: bool = True) -> View:
+    key = archive_key(archive, full)
     v = archive._view
     if v is None or v.key != key:
-        v = View(normalize(archive.messages, archive.format), key)
+        v = View(normalize([deep_plain(m) for m in archive.messages] if full else archive.messages, archive.format, full), key)
         archive._view = v
     return v
 
@@ -57,7 +59,7 @@ def label(m: Msg, b: Block) -> str:
         return f"result{f' of {b.name}' if b.name is not None else ''}{' (failed)' if b.error is True else ''}"
     if k == "media":
         return "media"
-    return "other"
+    return b.name or "other"
 
 
 class _Piece:
@@ -89,11 +91,55 @@ NEAR = 300
 _SPLIT = jre(r"[\s,;:!?\"'`()[\]{}<>]+")
 
 
-def _whole_word(term: str) -> Any:
-    return re.compile(r"(?<![a-z0-9_])" + re.escape(term) + r"(?![a-z0-9_])")
+#: Words that say how a question is asked, not what it is about.
+_FILLER = frozenset(
+    "a about after all also am an and any are as at be been before being but by can could did do does doing done for from "
+    "get got had has have he her him his how i if in into is it its just last me my of on or our out she should so some "
+    "than that the their them then there these they this those to up us use used using was we were what when where which "
+    "who whose why will with would you your".split()
+)
+_PLAIN = jre(r"^[a-z]{5,}$")
+_HYPHENED = jre(r"^[a-z0-9]+(?:-[a-z0-9]+)+$")
+#: Different words looked for in one search.
+MAX_TERMS = 64
 
 
-def _search(v: View, query: str, max_chars: int, exact_bonus: bool = True) -> str:
+def _words(query: str) -> List[str]:
+    """The different words of a query, each without the punctuation that ends a sentence.
+
+    A hyphenated word is looked for as it is and as its parts, so retry-limit finds "retry limit".
+    """
+    out: Dict[str, None] = {}
+    for t in _SPLIT.split(query):
+        t = t.rstrip(".") if len(t.strip(".")) > 0 else ""
+        for w in [t, *t.split("-")] if _HYPHENED.match(t) else [t]:
+            if len(w) >= 2:
+                out[w] = None
+    return list(out)
+
+
+def _root(term: str) -> str:
+    """The part a plain word shares with its other forms (retry, retries; configure, configured). Names stay whole."""
+    if not _PLAIN.match(term):
+        return term
+    s = stem(term)
+    if s.endswith("y"):
+        s = s[:-1]
+    return s if len(s) >= 4 else term
+
+
+def _whole_root(term: str, root: str) -> Any:
+    """Matches the word itself in any of its forms, not a longer word that starts the same (retry, but not retrieve)."""
+    if not _PLAIN.match(term):
+        ending = ""
+    elif stem(term) == root + "y":
+        ending = r"(?:y|ys|ying|ies|ied|iers?|yings?)"
+    else:
+        ending = r"[a-z]{0,4}"
+    return re.compile(r"(?<![a-z0-9_])" + re.escape(root) + ending + r"(?![a-z0-9_])")
+
+
+def _search_foldback(v: View, query: str, max_chars: int) -> str:
     q = trim(query.lower())
     terms = list(dict.fromkeys(t for t in _SPLIT.split(q) if len(t) >= 2))
     if not terms:
@@ -114,9 +160,6 @@ def _search(v: View, query: str, max_chars: int, exact_bonus: bool = True) -> st
         df = sum(1 for f in firsts if f[ti] != -1)
         weight.append(0.0 if df == 0 else js_log(1 + len(blocks) / df))
     order = sorted(range(len(terms)), key=lambda ti: -weight[ti])
-    # flashfold: a block that has a term as a whole word ("apply_rule_7") beats one that
-    # only has it inside a longer word ("apply_rule_79"). foldback ranks both the same.
-    exact = [_whole_word(t) for t in terms] if exact_bonus else None
     hits: List[tuple] = []
     for k, (mi, bi, lower) in enumerate(blocks):
         f = firsts[k]
@@ -151,16 +194,7 @@ def _search(v: View, query: str, max_chars: int, exact_bonus: bool = True) -> st
         phrase = lower.find(q) if len(terms) > 1 else -1
         if phrase != -1:
             pos = phrase
-        bonus = 0.0
-        if exact is not None:
-            for ti in range(len(terms)):
-                if f[ti] != -1:
-                    m_ = exact[ti].search(lower, f[ti])
-                    if m_ is not None:
-                        bonus += weight[ti]
-                        if ti == order[0] and phrase == -1:
-                            pos = m_.start()
-        hits.append((best + 0.25 * whole + (2 * whole if phrase != -1 else 0) + bonus, mi, bi, pos))
+        hits.append((best + 0.25 * whole + (2 * whole if phrase != -1 else 0), mi, bi, pos))
     if not hits:
         return f'Nothing in the archive matches "{query}".'
     hits.sort(key=lambda h: (-h[0], -h[1], -h[2]))
@@ -178,6 +212,109 @@ def _search(v: View, query: str, max_chars: int, exact_bonus: bool = True) -> st
     return "\n".join(out)
 
 
+#: How many blocks a search shows, and how many characters matching words may be apart to count as being together.
+SHOWN = 8
+TOGETHER = 250
+#: Matches of one word looked at in one block.
+MATCHES = 200
+
+
+def _search(v: View, query: str, max_chars: int) -> str:
+    """The places in the archive where the query's rare words stand closest together."""
+    q = trim(query.lower())
+    asked = _words(q)
+    if not asked:
+        return "Give a search query of at least two characters."
+    # Filler words match nearly every block, so they are left out while the query says anything else.
+    about = ([t for t in asked if t not in _FILLER] or asked)[:MAX_TERMS]
+    roots = {_root(t): i for i, t in reversed(list(enumerate(about)))}
+    terms = sorted(roots, key=lambda r: roots[r])
+    tests = [_whole_root(about[roots[r]], r) for r in terms]
+    # Inside a longer name the word is looked for by its root, or as it was asked where the root is too short to mean it.
+    inner = [about[roots[r]] if stem(about[roots[r]]) == r + "y" else r for r in terms]
+    # System messages before the conversation are always in view; the ones given later can have been folded away.
+    head = 0
+    while head < len(v.msgs) and v.msgs[head].role == "system":
+        head += 1
+    found: List[tuple] = []
+    df = [0] * len(terms)
+    for m in v.msgs[head:]:
+        for bi, b in enumerate(m.blocks):
+            if not b.text or b.kind == "thinking" or (b.kind == "text" and is_digest(b.text)):
+                continue
+            lower = b.text.lower()
+            at: List[tuple] = []
+            for ti, t in enumerate(terms):
+                if t not in lower:
+                    continue
+                word = about[roots[t]]
+                whole = [(x.start(), ti, 1.0 if x.group(0) == word else 0.8) for x in islice(tests[ti].finditer(lower), MATCHES)]
+                if whole:
+                    at.extend(whole)
+                else:
+                    p = lower.find(inner[ti])
+                    if p == -1:
+                        continue
+                    for _ in range(MATCHES):
+                        at.append((p, ti, 0.5))
+                        p = lower.find(inner[ti], p + len(inner[ti]))
+                        if p == -1:
+                            break
+                df[ti] += 1
+            if at:
+                at.sort()
+                found.append((m.index, bi, lower, at))
+    if not found:
+        return f'Nothing in the archive matches "{query}".'
+    total = len(found)
+    idf = [js_log(1 + total / d) if d else 0.0 for d in df]
+    hits: List[tuple] = []
+    for mi, bi, lower, at in found:
+        inside = [0] * len(terms)
+        worth = [0.0] * len(terms)
+        best = now = 0.0
+        pos = end = at[0][0]
+        lo = 0
+        for x, ti, w in at:
+            while x - at[lo][0] > TOGETHER:
+                gone = at[lo][1]
+                inside[gone] -= 1
+                if inside[gone] == 0:
+                    now -= worth[gone]
+                    worth[gone] = 0.0
+                lo += 1
+            inside[ti] += 1
+            gain = idf[ti] * w
+            if gain > worth[ti]:
+                now += gain - worth[ti]
+                worth[ti] = gain
+            if now > best + 1e-9:
+                best, pos, end = now, at[lo][0], x
+        anywhere: Dict[int, float] = {}
+        for _, ti, w in at:
+            anywhere[ti] = max(w, anywhere.get(ti, 0.0))
+        score = best + 0.25 * sum(idf[ti] * w for ti, w in anywhere.items())
+        phrase = lower.find(q) if len(asked) > 1 else -1
+        if phrase != -1:
+            score += 2 * sum(idf)
+            pos, end = phrase, phrase + len(q)
+        hits.append((score, mi, bi, pos, end))
+    hits.sort(key=lambda h: (-h[0], -h[1], -h[2]))
+    top = hits[:SHOWN]
+    each = max(160, math.floor((max_chars - 80) / len(top)) - 60)
+    out = [f'{len(hits)} block{"" if len(hits) == 1 else "s"} match "{query}". Best {len(top)}:']
+    for _score, mi, bi, pos, end in top:
+        m = v.msgs[mi]
+        b = m.blocks[bi]
+        start = max(0, min(pos - 40, (pos + end) // 2 - each // 2) if end - pos < each else pos - 40)
+        start = max(0, min(start, len(b.text) - each))
+        stop = min(len(b.text), start + each)
+        out.append(
+            f"[m{mi}.{bi}] {label(m, b)} ({len(b.text)} chars):\n{'…' if start > 0 else ''}{b.text[start:stop]}{'…' if stop < len(b.text) else ''}"
+        )
+    return "\n".join(out)
+
+
 _REF = jre(r"^\[?\s*([tm])(\d+)(?:\.(\d+))?\s*\]?$", "i")
 
 
@@ -188,6 +325,8 @@ def _int_opt(v: Any, default: int) -> int:
         f = float(v)
     except (TypeError, ValueError):
         return default
+    except OverflowError:
+        return 2**53 if v > 0 else default
     if math.isnan(f):
         return default
     if math.isinf(f):
@@ -235,7 +374,7 @@ def recall(
         mc = req.get("max_chars")
     max_c = max(200, _int_opt(mc, 6000))
     off = max(0, _int_opt(req.get("offset"), 0))
-    v = view(archive)
+    v = view(archive, profile != "foldback")
 
     r = req.get("ref")
     if isinstance(r, str) and len(trim(r)) > 0:
@@ -243,6 +382,8 @@ def recall(
         if mm is None:
             return f'"{r}" is not a ref. Refs look like t12, m340 or m340.2.'
         kind = mm.group(1).lower()
+        if max(len(mm.group(2)), len(mm.group(3) or "")) > 15:
+            return f"There is no such ref. The archive has {len(v.msgs)} messages."
         a = int(mm.group(2))
         if kind == "t":
             if v.turns is None:
@@ -277,7 +418,7 @@ def recall(
 
     qy = req.get("query")
     if isinstance(qy, str) and len(trim(qy)) > 0:
-        return _search(v, qy, max_c, exact_bonus=profile != "foldback")
+        return (_search_foldback if profile == "foldback" else _search)(v, qy, max_c)
     return "Give a ref from the digest (t12, m340 or m340.2) or a search query."
 
 

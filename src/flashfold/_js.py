@@ -37,6 +37,7 @@ __all__ = [
     "js_number",
     "is_obj",
     "to_plain",
+    "deep_plain",
 ]
 
 
@@ -250,6 +251,20 @@ def to_plain(v: Any, depth: int = 0) -> Any:
             if isinstance(r, Mapping):
                 return dict(r)
     return v
+
+
+def deep_plain(v: Any, depth: int = 0) -> Any:
+    """``v`` with SDK objects at any depth turned into dicts. What is plain already comes back as it is, not copied."""
+    if depth > 200 or v is None or isinstance(v, (str, int, float, bytes)):
+        return v
+    if isinstance(v, dict):
+        new = {k: deep_plain(x, depth + 1) for k, x in v.items()}
+        return v if all(new[k] is x for k, x in v.items()) else new
+    if isinstance(v, list):
+        out = [deep_plain(x, depth + 1) for x in v]
+        return v if all(a is b for a, b in zip(out, v)) else out
+    p = to_plain(v)
+    return v if p is v else deep_plain(p, depth + 1)
 
 
 def stringify(v: Any) -> Optional[str]:

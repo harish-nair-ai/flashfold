@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Pattern, Sequence, Tuple
 
 from ._memo import memo
 from ._js import OSet, is_obj, jre, okeys, stringify, trim
+from ._scan import heredocs
 from .anchors import bare_files, basename, identifiers, paths as find_paths, raw_urls, url_key
 from .normalize import unwrap_result
 from .turns import Turn
@@ -463,7 +464,6 @@ def simple_commands(shell: str) -> List[List[str]]:
     return cmds
 
 
-HEREDOC_ALL = jre(r"""<<-?[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2(?![A-Za-z0-9_])""", "g")
 INLINE_CODE = jre(
     r"""(?:^|[\s;&|(])(?:python[\d.]*|node|bun|deno|ruby|perl|php)\b[^\n;&|]*?\s-(?:c|e)\s+(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')""",
     "g",
@@ -494,13 +494,13 @@ def _literal_path(expr: str, code: str) -> Optional[str]:
 
 def without_heredocs(command: str) -> str:
     """A command with the text of its heredocs left out: ``cat > a.py << 'EOF' …(12 lines)``."""
-
-    def rep(m: "re.Match[str]") -> str:
-        q, tag, rest, body = m.group(1), m.group(2), m.group(3), m.group(4)
-        n = len(body.split("\n"))
-        return f"<< {q}{tag}{q}{rest} …({n} line{'' if n == 1 else 's'})"
-
-    return HEREDOC_ALL.sub(rep, command)
+    out: List[str] = []
+    kept = 0
+    for h in heredocs(command):
+        n = h.body.count("\n") + 1
+        out.append(f"{command[kept : h.start]}<< {h.quote}{h.tag}{h.quote}{h.rest} …({n} line{'' if n == 1 else 's'})")
+        kept = h.end
+    return "".join(out) + command[kept:]
 
 
 LOOKS = jre(
@@ -543,12 +543,13 @@ def shell_effect(command: str) -> ShellEffect:
         changes.append(ShellChange(p, op, code))
 
     codes: List[str] = []
-
-    def take(m: "re.Match[str]") -> str:
-        codes.append(m.group(4))
-        return f" {m.group(3)}\n"
-
-    shell = HEREDOC_ALL.sub(take, cmd)
+    out: List[str] = []
+    kept = 0
+    for h in heredocs(cmd):
+        codes.append(h.body)
+        out.append(f"{cmd[kept : h.start]} {h.rest}\n")
+        kept = h.end
+    shell = "".join(out) + cmd[kept:]
     for m in INLINE_CODE.finditer(shell):
         g = m.group(1) if m.group(1) is not None else m.group(2)
         codes.append(g if g is not None else "")

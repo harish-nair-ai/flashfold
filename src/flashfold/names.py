@@ -14,6 +14,7 @@ import re
 from typing import Dict, List, Sequence, Tuple
 
 from ._memo import memo
+from ._find import Finder
 from .anchors import EXT_RE, bare_files, identifiers, paths
 from .turns import Turn
 
@@ -123,8 +124,9 @@ def name_features(turns: Sequence[Turn], shown: str = "") -> Tuple[List[str], Li
     keys: List[str] = []
     show: List[str] = []
     rows: List[List[float]] = []
+    seen = Finder(shown)
     for k, s in stats.items():
-        if shown and k[2:] in shown:
+        if shown and k[2:] in seen:
             continue
         keys.append(k)
         show.append(s.show)

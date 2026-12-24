@@ -41,7 +41,7 @@ def run_tool(name: str, args: dict, archive) -> str:
         if name == "list_dir":
             return "\n".join(sorted(p.name for p in Path(args["path"]).iterdir()))
         if name == "read_file":
-            return Path(args["path"]).read_text(errors="replace")[:50_000]
+            return Path(args["path"]).read_text(encoding="utf-8", errors="replace")[:50_000]
         return f"unknown tool: {name}"
     except Exception as e:  # tool errors go back to the model
         return f"error: {e}"

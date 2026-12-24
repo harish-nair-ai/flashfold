@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Mapping, Optional, Sequence, Set
 
+from ._find import Finder
 from ._js import jre, last_index, trim, trim_end
 from .ledger import CommandEntry, DirEntry, ErrorEntry, FileEntry, Ledger, StateEntry, WebEntry, input_paths, op_of, recency, without_heredocs
 from .lines import Base, Lines, build_lines, change_gist, one_line, outcome, rel_to, script_body, script_gist, short_tool, strip_cd
@@ -310,8 +311,9 @@ def render_names(terms: Sequence[str], quota: float, already: str) -> str:
     title = "## Names\n"
     used = len(title)
     picked: List[str] = []
+    seen = Finder(already)
     for t in terms:
-        if t in already:
+        if t in seen:
             continue
         if used + len(t) + 2 > quota:
             break

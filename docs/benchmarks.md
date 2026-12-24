@@ -21,7 +21,7 @@ The exact files are listed in [`bench/data/transcripts.tsv`](../bench/data/trans
 
 | Test | flashfold | foldback | Model's own summary | Last N tokens |
 |---|:---:|:---:|:---:|:---:|
-| 135 recorded compactions (247 items) | **81.8%** | 50.6% | 34.4% | 25.5% |
+| 135 recorded compactions (247 items) | **81.4%** | 50.6% | 34.4% | 25.5% |
 | 1,174 cut points in long sessions (17,135 items) | **91.7%** | 71.5% | n/a | 58.3% |
 | Out of domain: math research agent (278 items) | **75.2%** | 52.2% | n/a | 45.0% |
 | Specific words of the model's summary kept | **33.3%** | 29.7% | 100% | 21.5% |
@@ -33,12 +33,12 @@ By kind, on the recorded compactions:
 | Kind | flashfold | foldback |
 |---|:---:|:---:|
 | File names | 89% | 60% |
-| Code names | 84% | 61% |
+| Code names | 83% | 61% |
 | Paths | 73% | 29.5% |
 
 Raw numbers: [`bench/heldout-results.json`](../bench/heldout-results.json).
 
-These results are from version 0.1.1. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
+The first three rows are from version 0.2.0, which was scored on the test split once. Version 0.1.1 scored 81.8%, 91.7% and 75.2%: one item of the 247 differs, because 0.2.0 gives more of the budget to recent messages. The times are from version 0.1.1; the speed did not change. Version 0.1.0 scored 79.8%, 91.4% and 74.8% on the first three rows. The change between them is a bug fix in how names are read from tool input JSON, found by reading a real digest rather than by tuning, and it improves the dev split as well (77.9% to 79.4% on recorded compactions).
 
 ## Speed inside an agent loop
 
@@ -66,12 +66,12 @@ This is arithmetic, not a measured bill, and it does not measure answer quality.
 - **URLs.** flashfold keeps 23.5% of the URLs at cut points against foldback's 29.4%. There are only 17 such URLs, too few to tune on.
 - **Speed.** flashfold is about 20% slower than the foldback profile, because it also reads tool results for names.
 - **Narrow data.** 148 of the 150 recorded sessions come from one team's agent experiments on small coding exercises. The out-of-domain row checks this and holds up, but more varied public sessions would make the numbers stronger.
-- **Containment, not answers.** These numbers measure what the context contains, not whether a model answers better from it. foldback's own live test (models answering questions from the digest) found its digest beat a model summary. [`bench/live.py`](../bench/live.py) runs that test for flashfold with your own API key. It has not been run for this release.
+- **Containment, not answers.** These numbers measure what the context contains, not whether a model answers better from it. foldback's own live test (models answering questions from the digest) found its digest beat a model summary. [`bench/live.py`](../bench/live.py) runs that test for flashfold with your own API key. On 31 of the author's own Claude Code sessions (308 questions about recent work, answered by Claude Haiku and graded by Claude Sonnet), answers were right 89.0% of the time with flashfold and one round of `recall`, 72.7% with the model's own summary, 57.8% with the last messages only, and 47.1% with flashfold's digest and no `recall`. Those sessions are private, so this result cannot be reproduced from public data.
 
 ## Reproduce
 
 ```bash
-sh bench/fetch_data.sh        # public transcripts at fixed commits, about 4 GB
+sh bench/fetch_data.sh        # public transcripts at fixed commits, about 1.2 GB
 PYTHONPATH=src python bench/cases.py bench/data/transcripts --out bench/data/rec.jsonl --cuts bench/data/cuts.jsonl
 PYTHONPATH=src python bench/heldout.py bench/data/rec.jsonl bench/data/cuts.jsonl
 ```

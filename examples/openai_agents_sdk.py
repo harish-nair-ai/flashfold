@@ -15,7 +15,7 @@ from flashfold.openai_agents import Flashfold
 @function_tool
 def read_file(path: str) -> str:
     """Read a text file."""
-    return Path(path).read_text(errors="replace")[:50_000]
+    return Path(path).read_text(encoding="utf-8", errors="replace")[:50_000]
 
 
 ff = Flashfold(window=128_000)

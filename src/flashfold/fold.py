@@ -13,12 +13,13 @@ that match what the person just asked, in front of their newest message.
 from __future__ import annotations
 
 import math
+import threading
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Mapping, Optional, Pattern, Sequence, Tuple, Union
 
-from ._js import is_obj, trim
+from ._js import deep_plain, is_obj, trim
 from .brief import rebrief, strip_brief
-from .compact import check_format, check_weights, compact
+from .compact import check_format, check_weights, compact, nested_media
 from .normalize import default_human_text, detect_format, normalize
 from .render import is_digest
 from .tokens import estimate_fold_tokens, estimate_tokens
@@ -50,9 +51,9 @@ class _Brief:
 
 
 class _Entry:
-    __slots__ = ("prefix", "key", "messages", "sources", "tokens", "cut", "archive", "briefs")
+    __slots__ = ("prefix", "key", "messages", "sources", "tokens", "cut", "archive", "briefs", "uses")
 
-    def __init__(self, prefix: List[Any], key: Any, messages: List[Any], sources: List[int], tokens: int, cut: int, archive: Archive) -> None:
+    def __init__(self, prefix: List[Any], key: Any, messages: List[Any], sources: List[int], tokens: int, cut: int, archive: Archive, uses: Tuple[Any, ...] = ()) -> None:
         self.prefix = prefix
         self.key = key
         self.messages = messages
@@ -61,6 +62,7 @@ class _Entry:
         self.cut = cut
         self.archive = archive
         self.briefs: Dict[int, _Brief] = {}
+        self.uses = uses  # the caller's functions the key names by id, held so the ids stay theirs
 
 
 class FoldCache:
@@ -77,51 +79,62 @@ class FoldCache:
     def __init__(self, max_messages: int = 200_000, max_folds: int = 64) -> None:
         self.max_messages = max_messages
         self.max_folds = max_folds
-        self._meta: "OrderedDict[Tuple[int, int, str], Tuple[Any, _Meta]]" = OrderedDict()
+        self._lock = threading.Lock()
+        # The message and the counter are held next to the result: their ids are only theirs while they live.
+        self._meta: "OrderedDict[Tuple[Any, ...], Tuple[Any, Any, _Meta]]" = OrderedDict()
         self._folds: "OrderedDict[Tuple[Any, ...], _Entry]" = OrderedDict()
 
     def clear(self) -> None:
-        self._meta.clear()
-        self._folds.clear()
+        with self._lock:
+            self._meta.clear()
+            self._folds.clear()
 
-    def meta(self, m: Any, fmt: str, count: Callable[[str], int]) -> _Meta:
-        cacheable = is_obj(m)
-        k = (id(m), id(count), fmt)
-        if cacheable:
+    def meta(self, m: Any, fmt: str, count: Callable[[str], int], full: bool = True) -> _Meta:
+        if not _has_identity(m):
+            return _measure(m, fmt, count, full)
+        k = (id(m), id(count), fmt, full)
+        with self._lock:
             hit = self._meta.get(k)
-            if hit is not None and hit[0] is m:
+            if hit is not None and hit[0] is m and hit[1] is count:
                 self._meta.move_to_end(k)
-                return hit[1]
-        meta = _measure(m, fmt, count)
-        if cacheable:
-            self._meta[k] = (m, meta)
-            if len(self._meta) > self.max_messages:
+                return hit[2]
+        meta = _measure(m, fmt, count, full)
+        with self._lock:
+            self._meta[k] = (m, count, meta)
+            while len(self._meta) > self.max_messages:
                 self._meta.popitem(last=False)
         return meta
 
     def get_fold(self, k: Tuple[Any, ...], history: Sequence[Any]) -> Optional[_Entry]:
-        e = self._folds.get(k)
-        if e is None:
-            return None
-        if not _same_prefix(e.prefix, history):
-            return None
-        self._folds.move_to_end(k)
-        return e
+        with self._lock:
+            e = self._folds.get(k)
+            if e is None or not _same_prefix(e.prefix, history):
+                return None
+            self._folds.move_to_end(k)
+            return e
 
     def put_fold(self, k: Tuple[Any, ...], e: _Entry) -> None:
-        self._folds[k] = e
-        self._folds.move_to_end(k)
-        while len(self._folds) > self.max_folds:
-            self._folds.popitem(last=False)
+        with self._lock:
+            self._folds[k] = e
+            self._folds.move_to_end(k)
+            while len(self._folds) > self.max_folds:
+                self._folds.popitem(last=False)
 
 
 _SHARED = FoldCache()
 
 
-def _measure(m: Any, fmt: str, count: Callable[[str], int]) -> _Meta:
-    nm = normalize([m], fmt)[0]
+def _has_identity(m: Any) -> bool:
+    """True for a message that can be recognised next time: a dict or an SDK object, not a bare string."""
+    return m is not None and not isinstance(m, (str, int, float))
+
+
+def _measure(m: Any, fmt: str, count: Callable[[str], int], full: bool = True) -> _Meta:
+    if full:
+        m = deep_plain(m)
+    nm = normalize([m], fmt, full)[0]
     chars = 0
-    media = 0
+    media = nested_media(m, nm) if full else 0
     result = False
     texts: List[str] = []
     allt: List[str] = []
@@ -166,6 +179,7 @@ def _same_prefix(prefix: Sequence[Any], history: Sequence[Any]) -> bool:
 
 
 def _with_brief(m: Any, brief: str, fmt: str) -> Any:
+    m = deep_plain(m)
     if not is_obj(m):
         return m
     c = m.get("content")
@@ -239,7 +253,8 @@ def fold(
     human = human_text or default_human_text
     fc = cache or _SHARED
     n = len(history)
-    meta = [fc.meta(m, fmt, count) for m in history]
+    tuned = profile != "foldback"
+    meta = [fc.meta(m, fmt, count, tuned) for m in history]
 
     def is_human(i: int) -> bool:
         said = meta[i].said
@@ -249,6 +264,12 @@ def fold(
     while head < n and meta[head].role == "system":
         head += 1
     head_tokens = sum(meta[i].tokens for i in range(head))
+    if tuned:
+        # The system messages stay whatever is folded, so a fold has to come down far enough below the trigger
+        # with them included. Otherwise every call would fold again and no prompt cache would match.
+        bud = max(64, bud // 4, min(bud, math.floor(trig * 0.8) - head_tokens))
+        trig = max(trig, math.floor((head_tokens + bud) * 1.25))
+        hard = max(hard, math.floor(trig * 1.1))
 
     # 1. Where the folds fall, from the history alone.
     p = 0
@@ -278,7 +299,7 @@ def fold(
     def fold_at(at: int) -> _Entry:
         last = history[at - 1]
         k = (id(last), at, opt_key)
-        if is_obj(last):
+        if _has_identity(last):
             e = fc.get_fold(k, history)
             if e is not None:
                 return e
@@ -299,13 +320,11 @@ def fold(
             profile=profile,
         )
         tail = r.stats.tail_messages
-        lead = len(r.messages) - 1 - tail
-        sources = list(range(lead)) + [-1] + list(range(at - tail, at))
         tokens = 0
         for m in r.messages:
-            tokens += fc.meta(m, fmt, count).tokens
-        e = _Entry(prefix, k, r.messages, sources, tokens, at - tail, r.archive)
-        if is_obj(last):
+            tokens += fc.meta(m, fmt, count, tuned).tokens
+        e = _Entry(prefix, k, r.messages, r.sources, tokens, at - tail, r.archive, (count, human_text))
+        if _has_identity(last):
             fc.put_fold(k, e)
         return e
 

@@ -114,7 +114,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             print(f"{g}: {len(y)} lines, {int(y.sum())} hold something used later", file=sys.stderr)
             w = fit_group(x, y, w0, a.l2, case)
         out[g] = {f: round(float(v), 3) for f, v in zip(FEATURES, w) if abs(v) > 1e-9}
-    with open(a.out, "w") as fh:
+    with open(a.out, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1)
 
 
