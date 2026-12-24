@@ -496,7 +496,7 @@ def scene_race(c, t, T):
 
 
 # ---------------------------------------------------------------- scene 7: results
-BARS = [("flashfold", 81.8, PURPLE, "79 ms"), ("foldback", 50.6, (0.45, 0.48, 0.55), "65 ms"),
+BARS = [("flashfold", 81.4, PURPLE, "79 ms"), ("foldback", 50.6, (0.45, 0.48, 0.55), "65 ms"),
         ("The model's own summary", 34.4, ORANGE, "68.6 s"), ("Keep the last N tokens", 25.5, (0.32, 0.34, 0.40), "2 ms")]
 
 
