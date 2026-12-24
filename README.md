@@ -41,6 +41,8 @@ Even with a 1M token window, every turn re-sends the whole history: you pay for 
 
 **flashfold does the same job with plain code.** The latest messages stay word for word, everything older becomes a compact digest, and nothing is thrown away: the agent can read any of it back with a `recall` tool.
 
+Give your agent that tool. In a live question-and-answer test, answers were right 89% of the time with flashfold and `recall`, against 73% with the model's own summary. From the digest alone, without `recall`, they were right 47% of the time. See [Benchmarks](#benchmarks).
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/harish-nair-ai/flashfold/main/docs/assets/results.svg" alt="Names the agent needed later, still in context: flashfold 81.4% in 79 ms, foldback 50.6%, the model's own summary 34.4% in 68.6 s, last N tokens 25.5%" width="720">
 </p>
@@ -52,6 +54,7 @@ Even with a 1M token window, every turn re-sends the whole history: you pay for 
 | Cost | **free** | a model call over the whole chat |
 | Same input gives the same output | **yes** | no |
 | Can read back what was cut | **yes** | no |
+| Questions answered right (31 sessions, 308 questions) | **89%** with `recall` | 73% |
 
 <sub>Median over 135 real Claude Code compactions held out from tuning. See <a href="#benchmarks">Benchmarks</a>.</sub>
 
@@ -335,9 +338,10 @@ Input can be a JSON list of messages, JSON lines, a Claude Code transcript, or `
 | `trigger` | 70% of `window` | fold once the history is bigger than this |
 | `budget` | 40% of `window` | the size a fold brings it down to |
 | `brief_tokens` | `600` | room for older lines that match the newest message; `0` turns the brief off |
-| `count_tokens` | about 3 characters per token | your own counter, e.g. `flashfold.tiktoken_counter()` |
+| `count_tokens` | about 3 characters per token (`compact` uses 4) | your own counter, e.g. `flashfold.tiktoken_counter()` |
 | `recall_tool_name` | `"recall"` | the tool name the digest points to; `False` leaves refs out |
-| `tail_share` | `0.25` | share of the budget kept word for word |
+| `tail_share` | `0.25` | least share of the budget kept word for word; room the digest doesn't need goes there too |
+| `tail_block_chars` | a sixteenth of the budget, at least 2,000 | the longest one block in the kept messages can be before it is clipped; the full text stays in the archive |
 | `cache` | shared | a `FoldCache`, if you want one per agent |
 | `profile` | `"flashfold"` | `"foldback"` gives output identical to foldback v0.3.1 and v0.4.0 |
 
@@ -437,7 +441,7 @@ Anthropic Messages, OpenAI Chat Completions and OpenAI Responses, detected autom
 <details>
 <summary><b>How accurate is the token count?</b></summary>
 
-By default flashfold estimates about 3 characters per token, which errs on the safe side. For exact counts pass `count_tokens=flashfold.tiktoken_counter()` (needs `tiktoken`, which downloads its encoding file the first time it runs) or any function that takes a string and returns a number.
+By default `fold` estimates about 3 characters per token, which errs on the safe side for code and JSON, and `compact` estimates about 4. For exact counts pass `count_tokens=flashfold.tiktoken_counter()` (needs `tiktoken`, which downloads its encoding file the first time it runs) or any function that takes a string and returns a number.
 </details>
 
 <details>
