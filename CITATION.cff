@@ -6,8 +6,8 @@ authors:
   - name: "The flashfold authors"
 repository-code: "https://github.com/harish-nair-ai/flashfold"
 license: MIT
-version: 0.2.0
-date-released: 2026-12-24
+version: 0.3.0
+date-released: 2026-12-27
 keywords:
   - llm
   - agents

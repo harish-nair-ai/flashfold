@@ -4,6 +4,8 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Changed
 - `recall` search answers plain questions better. A report or test run printed many times is shown once, code names made of the question's words come first ("first insurance surcharge rate" finds `FIRST_INSURANCE_SURCHARGE_RATE`), and a reply shows up to 12 blocks instead of 8.
 - Short blocks in a search reply leave their unused room to the longer ones.
@@ -79,7 +81,8 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.1...v0.1.2

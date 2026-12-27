@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Compact long AI agent conversations in milliseconds, without calling a model.</b><br>
-  Keeps more of what your agent needs next than the model's own summary does. Loses nothing.
+  With its recall tool, a model answers more questions about earlier work than with its own summary. Loses nothing.
 </p>
 
 <p align="center">
