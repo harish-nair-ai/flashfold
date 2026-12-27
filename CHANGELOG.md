@@ -4,6 +4,15 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- `recall` search answers plain questions better. A report or test run printed many times is shown once, code names made of the question's words come first ("first insurance surcharge rate" finds `FIRST_INSURANCE_SURCHARGE_RATE`), and a reply shows up to 12 blocks instead of 8.
+- Short blocks in a search reply leave their unused room to the longer ones.
+
+### Fixed
+- A `recall` search reply stays inside `max_chars`. With small limits, or tools with long names, it could be several times longer.
+
+`profile="foldback"` output is unchanged.
+
 ## [0.2.0] - 2026-12-24
 
 ### Changed
