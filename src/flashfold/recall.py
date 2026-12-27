@@ -213,10 +213,42 @@ def _search_foldback(v: View, query: str, max_chars: int) -> str:
 
 
 #: How many blocks a search shows, and how many characters matching words may be apart to count as being together.
-SHOWN = 8
+SHOWN = 12
 TOGETHER = 250
 #: Matches of one word looked at in one block.
 MATCHES = 200
+
+
+#: Fewer words than this and a line is mostly its numbers, so another number makes it another line.
+FEW = 6
+#: Words of a block compared with the ones already shown.
+GIST = 50
+#: What a code name made of the asked words counts for, next to the same words standing in prose.
+NAMED = 2.2
+#: Least characters of a block worth showing, with its heading. A small reply shows fewer blocks.
+LEAST = 220
+_WORD = re.compile(r"\w+")
+_NAME = re.compile(r"(?<![a-z0-9])[a-z0-9]+(?:_+[a-z0-9]+)+")
+
+
+def _gist(text: str, pos: int) -> Any:
+    """What a block says from the line of the match on, numbers left out: the same report printed again has the same gist."""
+    start = max(text.rfind("\n", 0, pos) + 1, pos - 60)
+    if start and text[start - 1].isalnum():
+        start = pos
+    said = (w.group(0).lower() for w in _WORD.finditer(text, start))
+    words = tuple(islice((w for w in said if not any(c.isdigit() for c in w)), GIST))
+    return words if len(words) >= FEW else trim(text)
+
+
+def _different(v: View, hits: Sequence[tuple], most: int) -> List[tuple]:
+    """The best hits, without the ones that repeat a better or later one."""
+    top: Dict[Any, tuple] = {}
+    for hit in hits:
+        top.setdefault(_gist(v.msgs[hit[1]].blocks[hit[2]].text, hit[3]), hit)
+        if len(top) == most:
+            break
+    return list(top.values())
 
 
 def _search(v: View, query: str, max_chars: int) -> str:
@@ -268,6 +300,7 @@ def _search(v: View, query: str, max_chars: int) -> str:
         return f'Nothing in the archive matches "{query}".'
     total = len(found)
     idf = [js_log(1 + total / d) if d else 0.0 for d in df]
+    at_root = {r: ti for ti, r in enumerate(terms)}
     hits: List[tuple] = []
     for mi, bi, lower, at in found:
         inside = [0] * len(terms)
@@ -294,24 +327,37 @@ def _search(v: View, query: str, max_chars: int) -> str:
         for _, ti, w in at:
             anywhere[ti] = max(w, anywhere.get(ti, 0.0))
         score = best + 0.25 * sum(idf[ti] * w for ti, w in anywhere.items())
+        # A code name made of the words asked for: "first insurance surcharge" is FIRST_INSURANCE_SURCHARGE.
+        named = 0.0
+        if len(anywhere) > 1 and "_" in lower:
+            for n in _NAME.finditer(lower):
+                made_of = {at_root[p] for p in map(_root, n.group(0).split("_")) if p in at_root}
+                if len(made_of) > 1:
+                    said = sum(idf[ti] for ti in made_of)
+                    if said > named:
+                        named = said
+                        pos, end = n.span()
+        score += NAMED * named
         phrase = lower.find(q) if len(asked) > 1 else -1
         if phrase != -1:
             score += 2 * sum(idf)
             pos, end = phrase, phrase + len(q)
         hits.append((score, mi, bi, pos, end))
     hits.sort(key=lambda h: (-h[0], -h[1], -h[2]))
-    top = hits[:SHOWN]
-    each = max(160, math.floor((max_chars - 80) / len(top)) - 60)
-    out = [f'{len(hits)} block{"" if len(hits) == 1 else "s"} match "{query}". Best {len(top)}:']
-    for _score, mi, bi, pos, end in top:
-        m = v.msgs[mi]
-        b = m.blocks[bi]
-        start = max(0, min(pos - 40, (pos + end) // 2 - each // 2) if end - pos < each else pos - 40)
-        start = max(0, min(start, len(b.text) - each))
-        stop = min(len(b.text), start + each)
-        out.append(
-            f"[m{mi}.{bi}] {label(m, b)} ({len(b.text)} chars):\n{'…' if start > 0 else ''}{b.text[start:stop]}{'…' if stop < len(b.text) else ''}"
-        )
+    title = f'{len(hits)} block{"" if len(hits) == 1 else "s"} match "{query}". Best '
+    room = max_chars - len(title) - 4
+    top = _different(v, hits, max(1, min(SHOWN, room // LEAST)))
+    blocks = [v.msgs[mi].blocks[bi] for _score, mi, bi, _pos, _end in top]
+    names = [f"[m{h[1]}.{h[2]}] {label(v.msgs[h[1]], b)} ({len(b.text)} chars):\n" for h, b in zip(top, blocks)]
+    # A short block leaves its room to the longer ones. Three characters are kept for the marks around a part.
+    room = max(0, room - sum(len(n) + 3 for n in names))
+    sizes = share_out([len(b.text) for b in blocks], [1] * len(top), room, 0)
+    out = [f"{title}{len(top)}:"]
+    for (_score, _mi, _bi, pos, end), b, name, size in zip(top, blocks, names, sizes):
+        start = max(0, min(pos - 40, (pos + end) // 2 - size // 2) if end - pos < size else pos - 40)
+        start = max(0, min(start, len(b.text) - size))
+        stop = min(len(b.text), start + size)
+        out.append(f"{name}{'…' if start > 0 else ''}{b.text[start:stop]}{'…' if stop < len(b.text) else ''}")
     return "\n".join(out)
 
 
