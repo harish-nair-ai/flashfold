@@ -4,8 +4,17 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
+- A Claude Code plugin. `/plugin install flashfold --marketplace harish-nair-ai/flashfold` replaces Claude Code's own compaction with a flashfold digest, in a fraction of a second and with no model call, and brings the `recall` tools with it. See [claude-code/README.md](claude-code/README.md).
+- `flashfold claude-compact`, the command the plugin runs.
+- `bench/head_to_head.py` compares the plugin with Claude Code's own `/compact` on your sessions. On 35 compactions of the author's, answers were right 92.4% of the time against 54.1%, and 81.7% with the plugin held to the same size.
 - `bench/live.py` has an `llm_recall` arm: the model's own summary with the same `recall` tool over the same archive, so the recall arm's lead can be split between the digest and the lookups.
+
+### Fixed
+- Claude Code transcripts: messages that Claude Code writes a second time after a compaction, and a digest a plugin put there, are no longer read as new messages.
+- `flashfold mcp` finds sessions when `CLAUDE_CONFIG_DIR` points somewhere other than `~/.claude`.
 
 ### Documentation
 - The README says what `recall` adds (answers right 89% of the time with it, 47% from the digest alone), that `tail_share` is a minimum, how long blocks in the kept messages are clipped (`tail_block_chars`), and that `compact` counts about 4 characters per token. The launch video and preview show the current held-out result, 81.4%.
@@ -87,7 +96,8 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...v0.1.3

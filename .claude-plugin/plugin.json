@@ -1,0 +1,18 @@
+{
+  "name": "flashfold",
+  "version": "0.4.0",
+  "description": "Instant /compact for Claude Code: keeps the latest messages word for word and folds the rest into a digest, with no model call and no API key. Claude can read back anything that was folded.",
+  "author": { "name": "Harish Nair" },
+  "homepage": "https://github.com/harish-nair-ai/flashfold",
+  "repository": "https://github.com/harish-nair-ai/flashfold",
+  "license": "MIT",
+  "keywords": ["compaction", "context", "memory", "recall"],
+  "hooks": "./claude-code/hooks.json",
+  "mcpServers": {
+    "flashfold": { "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/claude-code/flashfold.sh", "mcp"] }
+  },
+  "userConfig": {
+    "enabled": { "type": "boolean", "title": "Compact with flashfold", "description": "Off means Claude Code writes its own summary, as without the plugin.", "default": true },
+    "budgetTokens": { "type": "number", "title": "Size after a compaction (tokens)", "description": "The digest and the messages kept word for word fit in this together.", "default": 40000 }
+  }
+}

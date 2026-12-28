@@ -1,0 +1,6 @@
+{
+  "name": "flashfold",
+  "owner": { "name": "Harish Nair" },
+  "description": "Instant compaction and recall for Claude Code",
+  "plugins": [{ "name": "flashfold", "source": "./", "description": "Instant /compact with no model call, and recall of everything that was folded." }]
+}
