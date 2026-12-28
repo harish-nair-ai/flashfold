@@ -4,6 +4,9 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- `bench/live.py` has an `llm_recall` arm: the model's own summary with the same `recall` tool over the same archive, so the recall arm's lead can be split between the digest and the lookups.
+
 ### Documentation
 - The README says what `recall` adds (answers right 89% of the time with it, 47% from the digest alone), that `tail_share` is a minimum, how long blocks in the kept messages are clipped (`tail_block_chars`), and that `compact` counts about 4 characters per token. The launch video and preview show the current held-out result, 81.4%.
 

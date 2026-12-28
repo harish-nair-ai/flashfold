@@ -18,6 +18,9 @@ Versions:
   none       no context at all (how much the model guesses)
   recall     flashfold at the same size, and the model may call `recall` once,
              with up to --lookups requests, before it answers
+  llm_recall the agent model's summary, with the same `recall` over the same
+             archive: shows how much of the recall arm's lead comes from the
+             digest and how much from being able to look things up
 
 THIS SENDS TRANSCRIPT TEXT TO THE MODEL PROVIDER. The cases are built from
 public transcripts (see the README). Point it at your own only if you are
@@ -57,7 +60,8 @@ from flashfold._js import stringify  # noqa: E402
 from cases import messages_text  # noqa: E402
 
 SOURCE_CHARS = 60_000
-ARMS = ("llm", "flashfold", "recall", "foldback", "tail", "none")
+ARMS = ("llm", "llm_recall", "flashfold", "recall", "foldback", "tail", "none")
+RECALL_ARMS = ("recall", "llm_recall")
 
 
 # ------------------------------------------------------------------ model calls
@@ -257,6 +261,7 @@ def versions(case: dict, share: float = 0.0) -> Tuple[Dict[str, str], Any]:
     folded = compact(h, budget=budget, force=True)
     out = {
         "llm": case.get("llmText") or case.get("summary", ""),
+        "llm_recall": case.get("llmText") or case.get("summary", ""),
         "flashfold": shown(folded.messages),
         "recall": shown(folded.messages),
         "foldback": shown(compact(h, budget=budget, force=True, profile="foldback").messages),
@@ -278,7 +283,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     ap.add_argument("--arms", default=",".join(ARMS))
     ap.add_argument("--part", default="recent", choices=("recent", "old"), help="ask about the last 60,000 characters, or the last 60,000 of the first 60%%")
     ap.add_argument("--share", type=float, default=0.0, help="compact to this share of the history instead of the summary's size (fold() uses 0.4 of the window)")
-    ap.add_argument("--lookups", type=int, default=6, help="recall requests the recall arm may make")
+    ap.add_argument("--lookups", type=int, default=6, help="recall requests each recall arm may make")
     ap.add_argument("--out", default="live.json")
     ap.add_argument("--cache", default=".live-cache")
     ap.add_argument("--dry-run", action="store_true")
@@ -310,7 +315,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         vs, archive = versions(c, a.share)
         row = {"file": c["file"], "k": c["k"], "questions": len(qs), "right": {}}
         for arm in arms:
-            if arm == "recall":
+            if arm in RECALL_ARMS:
                 ans = answer_with_recall(client, a.model, vs[arm], archive, qs, a.lookups)
             else:
                 ans = answer(client, a.model, vs[arm], qs)
