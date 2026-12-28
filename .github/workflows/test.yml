@@ -6,6 +6,12 @@ on:
   workflow_call:
 permissions:
   contents: read
+# One test run per commit at a time. A release runs this workflow again on the commit that
+# main just tested, and two runs asking for a macOS machine at once left one of them waiting
+# until GitHub cancelled it. Pull request runs replace the older run on the same branch.
+concurrency:
+  group: test-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     # Branch protection asks for "test (3.10)" to "test (3.13)" by name.
