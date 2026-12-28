@@ -20,6 +20,21 @@ The digest is always rebuilt from the original messages in the session's transcr
 
 If anything fails, Claude Code's own compaction runs and a notice says why.
 
+## How it compares
+
+I took 35 compactions Claude Code had made in my own sessions, had a model write 551 questions about the conversation before each one, and asked a small model (Haiku) to answer them from each version.
+
+| | Size, on average | Recent work | Older work | All |
+|---|---|---|---|---|
+| Claude Code's own `/compact` | 11.6k tokens | 77.7% | 30.7% | 54.1% |
+| This plugin | 33.8k tokens | 97.4% | 87.4% | 92.4% |
+| This plugin, held to the same size as Claude Code's | 11.0k tokens | 86.1% | 77.3% | 81.7% |
+| Claude Code's own, with `recall` added | 11.6k tokens | 90.9% | 80.9% | 85.8% |
+
+At its default size the plugin keeps more text, so later requests are larger than after Claude Code's summary. Lower `budgetTokens` if you want them smaller. Much of the gain comes from `recall`: Claude Code's own summary does well too once the model can look things up.
+
+These are one person's sessions, each question was asked once, and a model marked the answers. Run it on yours with [bench/head_to_head.py](../bench/head_to_head.py).
+
 ## Settings
 
 | Setting | Default | |
@@ -29,7 +44,6 @@ If anything fails, Claude Code's own compaction runs and a notice says why.
 
 ## Good to know
 
-- `recall` matters. In [the project's test](../docs/benchmarks.md), questions about recent work were answered right 89% of the time with it and 47% from the digest alone, against 73% for the model's summary. That test used the library, on the author's own sessions, before this plugin existed.
 - The first time Claude uses `recall`, it indexes your past sessions into `~/.cache/flashfold`. After that only what changed is read. Nothing leaves your machine.
 - A subagent's compaction is left to Claude Code.
 - The plugin uses Claude Code's `session.compact` hook, which its documentation does not describe yet, so an update could change it. Users of a similar plugin [report](https://github.com/tamaratran/fast-jev-compaction/issues/151) that Claude Code skips this hook for accounts in a Team organization.

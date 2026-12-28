@@ -9,6 +9,7 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 ### Added
 - A Claude Code plugin. `/plugin install flashfold --marketplace harish-nair-ai/flashfold` replaces Claude Code's own compaction with a flashfold digest, in a fraction of a second and with no model call, and brings the `recall` tools with it. See [claude-code/README.md](claude-code/README.md).
 - `flashfold claude-compact`, the command the plugin runs.
+- `bench/head_to_head.py` compares the plugin with Claude Code's own `/compact` on your sessions. On 35 compactions of the author's, answers were right 92.4% of the time against 54.1%, and 81.7% with the plugin held to the same size.
 - `bench/live.py` has an `llm_recall` arm: the model's own summary with the same `recall` tool over the same archive, so the recall arm's lead can be split between the digest and the lookups.
 
 ### Fixed
