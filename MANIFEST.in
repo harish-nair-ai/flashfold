@@ -1,7 +1,9 @@
 # What the source distribution carries beyond the package itself, so its tests run.
-include pytest.ini CHANGELOG.md CITATION.cff
+include pytest.ini CHANGELOG.md CITATION.cff package.json
 graft tests
 graft verify
 graft claude-code
+graft pi
+graft opencode
 graft .claude-plugin
 global-exclude __pycache__ *.py[cod]

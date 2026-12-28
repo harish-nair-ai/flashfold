@@ -132,6 +132,33 @@ def _newest_request(history: Sequence[Dict[str, Any]]) -> str:
     return ""
 
 
+def write_digest(
+    older: List[Dict[str, Any]],
+    room: int,
+    *,
+    opening: Sequence[str],
+    instructions: str = "",
+    request: str = "",
+    held: int = 0,
+    recall_tool: str = "recall",
+) -> str:
+    """The digest of ``older`` with what goes in front of it, in ``room`` tokens less the ``held`` ones."""
+    aside = max(40, math.floor(room * ASIDE_SHARE))
+    parts = list(opening)
+    if instructions:
+        parts.append("The user asked this compaction to mind: " + clip(instructions, aside * 4))
+    if request:
+        parts.append("The user's newest request, word for word:\n" + clip(request, aside * 4))
+    if instructions and older:
+        lines = rebrief(Archive(format="anthropic", messages=older), instructions[:4000], max_tokens=aside, recall_tool_name=recall_tool)
+        if lines:
+            parts.append(lines)
+    left = room - estimate_tokens("\n\n".join(parts)) - held
+    if older:
+        parts.append(compact(older, budget=max(300, left), force=True, format="anthropic", recall_tool_name=recall_tool, _digest_only=True).digest)
+    return "\n\n".join(parts)
+
+
 def compact_session(messages: List[Dict[str, Any]], jsonl: str, *, budget: float = 40000, session: str = "", instructions: str = "") -> Dict[str, Any]:
     """``messages`` as Claude Code's hook has them and the text of the transcript they come from."""
     history, at = convert(parse_records(jsonl))
@@ -175,25 +202,21 @@ def compact_session(messages: List[Dict[str, Any]], jsonl: str, *, budget: float
     def digest_for(keep: int) -> str:
         upto = where[keep] if keep < n else len(history)
         older = live[:upto]
-        parts = [
+        opening = [
             "This conversation continues from an earlier part that flashfold compacted. "
             + ("The messages after this one are the latest, word for word. " if keep < n else "")
             + "Carry on from where it stopped, without a recap.",
             f'To read an original, call flashfold\'s recall tool with session "{session}" and a ref such as "m12" from the digest, or a query.',
         ]
-        if instructions:
-            parts.append("The user asked this compaction to mind: " + clip(instructions, aside * 4))
         request = _newest_request(live)
-        if request and request == _newest_request(older):
-            parts.append("The user's newest request, word for word:\n" + clip(request, aside * 4))
-        if instructions and older:
-            lines = rebrief(Archive(format="anthropic", messages=older), instructions[:4000], max_tokens=aside)
-            if lines:
-                parts.append(lines)
-        used = estimate_tokens("\n\n".join(parts)) + math.ceil(sum(sizes[keep:]) / 4)
-        if older:
-            parts.append(compact(older, budget=max(300, room - used), force=True, format="anthropic", _digest_only=True).digest)
-        return "\n\n".join(parts)
+        return write_digest(
+            older,
+            room,
+            opening=opening,
+            instructions=instructions,
+            request=request if request == _newest_request(older) else "",
+            held=math.ceil(sum(sizes[keep:]) / 4),
+        )
 
     # A short history needs only a short digest, which leaves more room for the latest messages.
     keep = cut_for(max(room * TAIL_SHARE, room - 2 * aside - before * DIGEST_OF_INPUT))

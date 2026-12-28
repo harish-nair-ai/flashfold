@@ -8,7 +8,10 @@
     flashfold store recall runs.db my-session --query "token"
     flashfold store list runs.db
     flashfold mcp                                               (an MCP server for Claude Code)
+    flashfold report [--share]                                  (what Claude Code's own compactions cost you)
     flashfold claude-compact --transcript session.jsonl < ask.json   (what the Claude Code plugin runs)
+    flashfold pi-compact < ask.json, flashfold pi-recall < ask.json  (what the Pi extension runs)
+    flashfold opencode-fold < ask.json, flashfold opencode-recall < ask.json  (what the OpenCode plugin runs)
 
 A history is a JSON list of messages (Anthropic, OpenAI chat or Responses
 format), a JSON lines file of messages, or a Claude Code transcript (.jsonl).
@@ -141,6 +144,29 @@ def _cmd_claude_compact(a: argparse.Namespace) -> None:
     print(json.dumps(answer(sys.stdin.buffer.read(), a.transcript, budget=a.budget, session=a.session)))
 
 
+def _cmd_pi(a: argparse.Namespace) -> None:
+    from .pi_extension import answer_compact, answer_recall
+
+    data = sys.stdin.buffer.read()
+    print(json.dumps(answer_compact(data, budget=a.budget) if a.cmd == "pi-compact" else answer_recall(data)))
+
+
+def _cmd_opencode(a: argparse.Namespace) -> None:
+    from .opencode import answer_fold, answer_recall
+
+    data = sys.stdin.buffer.read()
+    print(json.dumps(answer_fold(data, budget=a.budget) if a.cmd == "opencode-fold" else answer_recall(data)))
+
+
+def _cmd_report(a: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    from .report import build_report, render, share, to_json
+
+    rep = build_report(Path(a.path).expanduser() if a.path else None)
+    print(to_json(rep) if a.json else share(rep) if a.share else render(rep))
+
+
 def _budget(text: str) -> float:
     n = float(text)
     if not 0 <= n < float("inf"):
@@ -225,6 +251,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--budget", type=_budget, default=40000, help="target size in tokens (default 40000)")
     p.add_argument("--session", help="the session id recall is told to use (default: taken from the file's path)")
     p.set_defaults(fn=_cmd_claude_compact)
+
+    p = sub.add_parser("pi-compact", help="a digest of a Pi session for its extension (JSON on stdin and stdout)")
+    p.add_argument("--budget", type=_budget, default=12000, help="target size in tokens (default 12000)")
+    p.set_defaults(fn=_cmd_pi)
+    sub.add_parser("pi-recall", help="read back from a Pi session for its extension (JSON on stdin and stdout)").set_defaults(fn=_cmd_pi)
+
+    p = sub.add_parser("opencode-fold", help="a digest of older OpenCode messages for its plugin (JSON on stdin and stdout)")
+    p.add_argument("--budget", type=_budget, default=40000, help="target size in tokens (default 40000)")
+    p.set_defaults(fn=_cmd_opencode)
+    sub.add_parser("opencode-recall", help="read back from an OpenCode session for its plugin (JSON on stdin and stdout)").set_defaults(fn=_cmd_opencode)
+
+    p = sub.add_parser("report", help="what Claude Code's own compactions cost you, read from your transcripts")
+    p.add_argument("path", nargs="?", help="a transcript or a folder of them (default: Claude Code's projects folder)")
+    how = p.add_mutually_exclusive_group()
+    how.add_argument("--json", action="store_true", help="print the numbers as JSON")
+    how.add_argument("--share", action="store_true", help="print totals only, with no names from your machine, to post somewhere")
+    p.set_defaults(fn=_cmd_report)
     return ap
 
 
