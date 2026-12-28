@@ -4,6 +4,8 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 - A Claude Code plugin. `/plugin install flashfold --marketplace harish-nair-ai/flashfold` replaces Claude Code's own compaction with a flashfold digest, in a fraction of a second and with no model call, and brings the `recall` tools with it. See [claude-code/README.md](claude-code/README.md).
 - `flashfold claude-compact`, the command the plugin runs.
@@ -93,7 +95,8 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.2...v0.1.3

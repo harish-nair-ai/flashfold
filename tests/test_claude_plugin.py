@@ -572,6 +572,14 @@ def test_a_line_still_being_written_is_passed_over(folder):
     assert numbers(whole(s.messages, compact(s, 5000))) >= {"0000", "0019"}
 
 
+def test_a_row_with_a_damaged_block_is_passed_over(folder):
+    s = session(folder, 20)
+    for r in s.rows:
+        if r["type"] == "assistant" and "SIDECHAIN" not in json.dumps(r):
+            r["message"]["content"] = ["damaged", None, *r["message"]["content"]]
+    assert numbers(whole(s.messages, compact(s.write(), 5000))) >= {"0000", "0019"}
+
+
 def refused(r, one_line=True):
     assert r.returncode != 0 and r.out == ""
     assert r.err.strip() and "Traceback" not in r.err
