@@ -24,7 +24,8 @@ jobs:
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         include:
           - { os: windows-latest, python: "3.13" }
-          - { os: macos-latest, python: "3.13" }
+          # macos-latest is now macOS 26, whose machines often took longer than GitHub waits; macOS 15 has more.
+          - { os: macos-15, python: "3.13" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
