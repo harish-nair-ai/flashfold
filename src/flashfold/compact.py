@@ -399,7 +399,7 @@ _PART_KEYS = ("content", "output", "value")
 
 
 def _is_media(v: Any) -> bool:
-    return is_obj(v) and v.get("type") in _MEDIA_TYPES and not isinstance(v.get("text"), str) and written_part(v) is None
+    return is_obj(v) and isinstance(v.get("type"), str) and v["type"] in _MEDIA_TYPES and not isinstance(v.get("text"), str) and written_part(v) is None
 
 
 def _holds_parts(v: Any) -> bool:

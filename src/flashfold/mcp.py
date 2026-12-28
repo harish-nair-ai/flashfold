@@ -11,6 +11,9 @@ what changed since the last call, and offers four tools:
 - ``session_digest``: a flashfold digest of a past session
 - ``recall``: read back a turn, message or block of a past session by ref, or search one session
 
+``flashfold mcp --agent codex`` and ``--agent gemini`` do the same for the
+sessions of Codex and Gemini CLI, each in an index of its own.
+
 It speaks MCP's JSON-RPC over stdin and stdout, uses only the standard library,
 and only reads the transcripts: it never changes them.
 """
@@ -24,6 +27,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, TextIO, Tuple
 
 from . import __version__
+from .agent_sessions import AGENTS, Agent
 from .claude_code import read_claude_code
 from .compact import compact
 from .store import Store
@@ -103,9 +107,12 @@ def _default_root() -> Path:
     return Path(os.environ.get("FLASHFOLD_CLAUDE_PROJECTS", Path(config) / "projects")).expanduser()
 
 
+def _cache() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "flashfold"
+
+
 def _default_db() -> Path:
-    base = os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")
-    return Path(os.environ.get("FLASHFOLD_DB", Path(base) / "flashfold" / "claude-code.db")).expanduser()
+    return Path(os.environ.get("FLASHFOLD_DB", _cache() / "claude-code.db")).expanduser()
 
 
 def _clamp(v: Any, default: int, hi: int) -> int:
@@ -117,11 +124,17 @@ def _clamp(v: Any, default: int, hi: int) -> int:
 
 
 class Sessions:
-    """Claude Code transcripts kept in sync with a Store."""
+    """The transcripts of Claude Code (or ``agent``: "codex" or "gemini") kept in sync with a Store."""
 
-    def __init__(self, root: Optional[Path] = None, db: Optional[Path] = None) -> None:
-        self.root = Path(root) if root is not None else _default_root()
-        path = Path(db) if db is not None else _default_db()
+    def __init__(self, root: Optional[Path] = None, db: Optional[Path] = None, agent: str = "claude") -> None:
+        self.agent: Optional[Agent] = None if agent == "claude" else AGENTS[agent]
+        self.app = self.agent.app if self.agent else "Claude Code"
+        if root is not None:
+            self.roots = [Path(root)]
+        else:
+            self.roots = self.agent.roots() if self.agent else [_default_root()]
+        self.root = self.roots[-1]
+        path = Path(db) if db is not None else _cache() / f"{agent}.db" if self.agent else _default_db()
         if str(path) != ":memory:":
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             # The index holds the text of private sessions, so only its owner may read it.
@@ -134,6 +147,9 @@ class Sessions:
             )
 
     def _files(self) -> List[Tuple[str, Path, str]]:
+        if self.agent:
+            found = {sid: p for root in self.roots if root.is_dir() for sid, p in self.agent.files(root)}
+            return [(sid, p, "") for sid, p in found.items()]
         if not self.root.is_dir():
             return []
         out = []
@@ -155,9 +171,15 @@ class Sessions:
             if known.get(sid) == stamp:
                 continue
             try:
-                messages = read_claude_code(path)
-                if messages:
-                    self.store.save(sid, messages, format="anthropic")
+                if self.agent:
+                    project, messages = self.agent.read(path)
+                    project = project.encode("utf-8", "replace").decode("utf-8")
+                    if messages:  # these apps also rewrite messages in the middle, so every one is compared
+                        self.store.save(sid, messages, format=self.agent.format, verify=True)
+                else:
+                    messages = read_claude_code(path)
+                    if messages:
+                        self.store.save(sid, messages, format="anthropic")
             except Exception as e:  # one bad transcript must not hide the others; it is tried again next time
                 print(f"flashfold: could not index {path}: {e!r}", file=sys.stderr)
                 continue
@@ -170,8 +192,9 @@ class Sessions:
         return read
 
     def _rows(self, project: Optional[str]) -> List[Tuple[str, str, float]]:
+        left_out = "WHERE session IN (SELECT id FROM sessions)" if self.agent else ""
         with self.store._lock:
-            rows = list(self.store._db.execute("SELECT session, project, mtime FROM cc_files ORDER BY mtime DESC"))
+            rows = list(self.store._db.execute(f"SELECT session, project, mtime FROM cc_files {left_out} ORDER BY mtime DESC"))
         if isinstance(project, str) and project:
             p = project.lower()
             rows = [r for r in rows if p in r[1].lower()]
@@ -201,12 +224,12 @@ class Sessions:
         limit = _clamp(args.get("limit"), 15, 100)
         rows = self._rows(args.get("project"))[:limit]
         if not rows:
-            return f"No Claude Code sessions found under {self.root}."
+            return f"No {self.app} sessions found under {self.root}."
         counts = {s.id: s.messages for s in self.store.sessions()}
         out = []
-        for sid, _project, mtime in rows:
+        for sid, folder, mtime in rows:
             when = _time.strftime("%Y-%m-%d %H:%M", _time.localtime(mtime))
-            out.append(f"- {sid}  ({counts.get(sid, 0)} messages, last changed {when})")
+            out.append(f"- {sid}  ({counts.get(sid, 0)} messages, last changed {when}{f', in {folder}' if self.agent else ''})")
         return "\n".join(out)
 
     def session_digest(self, args: Dict[str, Any]) -> str:
@@ -226,6 +249,21 @@ class Sessions:
         if not req:
             req = {"ref": "t1"}
         return self.store.recall(sid, req)
+
+    def about(self) -> str:
+        """What the server says about itself when a client connects."""
+        text = f"Search and read past {self.app} sessions on this machine."
+        if self.agent:
+            # Codex shows the model this text alone until it looks for the tools.
+            text += (
+                " This session is among them, usually first in list_sessions, so messages from before a compaction "
+                "can still be read here word for word. When something said, read or run earlier is missing from the "
+                "conversation, use search_sessions and recall before asking the user again or redoing the work."
+            )
+        return text
+
+    def tools(self) -> List[Dict[str, Any]]:
+        return [{**t, "description": t["description"].replace("Claude Code", self.app)} for t in _TOOLS]
 
 
 def _reply(out: TextIO, msg_id: Any, result: Any = None, error: Optional[Dict[str, Any]] = None) -> None:
@@ -273,12 +311,12 @@ def serve(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, sessions: Opti
                 "protocolVersion": params["protocolVersion"] if params.get("protocolVersion") in PROTOCOL_VERSIONS else PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "flashfold", "version": __version__},
-                "instructions": "Search and read past Claude Code sessions on this machine.",
+                "instructions": s.about(),
             })
         elif method == "ping":
             _reply(stdout, msg_id, {})
         elif method == "tools/list":
-            _reply(stdout, msg_id, {"tools": _TOOLS})
+            _reply(stdout, msg_id, {"tools": s.tools()})
         elif method == "tools/call":
             name = params.get("name")
             args = {} if params.get("arguments") is None else params["arguments"]

@@ -7,7 +7,7 @@
     flashfold store search runs.db "migration error" [--session my-session]
     flashfold store recall runs.db my-session --query "token"
     flashfold store list runs.db
-    flashfold mcp                                               (an MCP server for Claude Code)
+    flashfold mcp [--agent codex|gemini]                        (an MCP server for Claude Code, Codex or Gemini CLI)
     flashfold report [--share]                                  (what Claude Code's own compactions cost you)
     flashfold claude-compact --transcript session.jsonl < ask.json   (what the Claude Code plugin runs)
     flashfold pi-compact < ask.json, flashfold pi-recall < ask.json  (what the Pi extension runs)
@@ -135,7 +135,7 @@ def _cmd_mcp(a: argparse.Namespace) -> None:
 
     from .mcp import Sessions, serve
 
-    serve(sessions=Sessions(root=Path(a.projects).expanduser() if a.projects else None, db=Path(a.db).expanduser() if a.db else None))
+    serve(sessions=Sessions(agent=a.agent, root=Path(a.projects).expanduser() if a.projects else None, db=Path(a.db).expanduser() if a.db else None))
 
 
 def _cmd_claude_compact(a: argparse.Namespace) -> None:
@@ -241,9 +241,10 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("session")
     s.set_defaults(fn=_cmd_store)
 
-    m = sub.add_parser("mcp", help="an MCP server that searches and reads your past Claude Code sessions")
-    m.add_argument("--projects", help="the Claude Code projects folder (default ~/.claude/projects)")
-    m.add_argument("--db", help="where to keep the index (default ~/.cache/flashfold/claude-code.db)")
+    m = sub.add_parser("mcp", help="an MCP server that searches and reads your past Claude Code, Codex or Gemini CLI sessions")
+    m.add_argument("--agent", choices=("claude", "codex", "gemini"), default="claude", help="whose sessions to read (default claude)")
+    m.add_argument("--projects", help="the folder with the sessions (default ~/.claude/projects, ~/.codex/sessions or ~/.gemini/tmp)")
+    m.add_argument("--db", help="where to keep the index (default ~/.cache/flashfold/claude-code.db, codex.db or gemini.db)")
     m.set_defaults(fn=_cmd_mcp)
 
     p = sub.add_parser("claude-compact", help="compact a live Claude Code session for the plugin's hook (JSON on stdin and stdout)")
