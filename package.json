@@ -1,6 +1,6 @@
 {
   "name": "flashfold",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Instant compaction for Pi and OpenCode with no model call, and recall of everything that was folded.",
   "keywords": ["pi-package", "opencode-plugin", "compaction", "context", "memory", "recall"],

@@ -4,9 +4,12 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
 ### Added
 - A Pi extension. `pi install git:github.com/harish-nair-ai/flashfold` replaces Pi's compaction summary with a flashfold digest and adds a `flashfold_recall` tool. See [pi/README.md](pi/README.md).
 - An OpenCode plugin. `"plugin": ["flashfold@git+https://github.com/harish-nair-ai/flashfold.git"]` folds the older messages of long sessions before each request and adds a `flashfold_recall` tool. See [opencode/README.md](opencode/README.md).
+- `bench/agents.py` compares flashfold with Pi's and OpenCode's own compaction in the real apps, on your sessions. On 22 stretches of the author's, answers were right 89.6% of the time against Pi's 65.5% (87.5% at Pi's size), and 90.7% against OpenCode's 56.8% (79.1% at OpenCode's size).
 - `flashfold report` reads your Claude Code transcripts and shows how long its own compactions took and how many of the names Claude needed afterwards were still there. `--share` prints totals only, with nothing that names your files or projects.
 
 ## [0.4.0] - 2026-12-28
