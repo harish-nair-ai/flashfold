@@ -86,6 +86,8 @@ Give your agent that tool. In a live question-and-answer test, answers were righ
 - 💾 **Prompt cache friendly.** It folds at fixed points, so the start of each request stays the same between folds.
 - 🧩 **Works with what you have.** Anthropic, OpenAI Chat Completions and OpenAI Responses messages, Claude Code transcripts, LangChain 1.x and the OpenAI Agents SDK.
 - 🔌 **Claude Code memory.** `flashfold mcp` lets Claude Code search and reread every past session on your machine.
+- 🔀 **A proxy in place of compaction.** `flashfold proxy` folds every request on its way to the API, so Claude Code or any agent never waits for a summary.
+- 📊 **See what compaction costs you.** `flashfold report` reads your own Claude Code transcripts and shows the waiting, the tokens and the names a summary dropped.
 - 🗄️ **Built-in store.** Save archives to SQLite and search across every session.
 - 🖥️ **Command line tool** for compacting, recalling and searching.
 - 📦 **Zero dependencies**, fully typed, Python 3.10 to 3.13.
@@ -222,6 +224,28 @@ Claude Code then has four tools: `search_sessions` (full-text search across past
 Ask things like *"How did we fix the migration error last week?"* or *"Which session touched `parseConfig`?"*.
 </details>
 
+<details open>
+<summary><b>Claude Code (proxy, in place of its own compaction)</b></summary>
+
+Run flashfold between Claude Code and the API, and Claude Code's conversation is folded on every request instead of being summarized by the model:
+
+```bash
+flashfold proxy --window 200000                 # leave it running
+ANTHROPIC_BASE_URL=http://127.0.0.1:8788 claude
+```
+
+Until the conversation reaches 70% of `--window` each request goes to the API unchanged. After that, older messages become a flashfold digest and the request drops to about 40%. Claude Code sees the smaller size in each reply, so its own compaction doesn't start. Your API key or claude.ai login, every header and the response stream pass through untouched, and the newest turn is always sent word for word.
+
+When a request is folded, the full conversation is saved to the same local index as the MCP server above, and the digest tells Claude which session to `recall` from. Add the MCP server too, so Claude can read back anything that was folded.
+
+- `--window` is how much context to fold for. On a 1M token model, a smaller window still caps what each request costs.
+- `--upstream` sends requests somewhere other than `https://api.anthropic.com`, such as your company's gateway. OpenAI Chat Completions and Responses requests are folded too.
+- The proxy listens on `127.0.0.1` only, makes no other network calls and adds no dependencies.
+- It learns how far its token estimate is from the API's count from each reply's usage, so long thinking or images don't push a request past the window.
+
+Compaction by the model still happens if the API rejects a request as too long. Prompt caching keeps working, because a fold holds steady until the next one.
+</details>
+
 <details>
 <summary><b>Anthropic SDK</b></summary>
 
@@ -322,6 +346,12 @@ flashfold recall run.archive.gz --ref m340
 # an MCP server over your past Claude Code sessions
 flashfold mcp
 
+# fold every request on its way to the model API (see Integrations)
+flashfold proxy --window 200000
+
+# what Claude Code's own compaction cost you, and what it dropped
+flashfold report
+
 # a SQLite store of archives
 flashfold store save runs.db my-session history.json
 flashfold store search runs.db "migration error"
@@ -329,6 +359,21 @@ flashfold store list runs.db
 ```
 
 Input can be a JSON list of messages, JSON lines, a Claude Code transcript, or `-` for stdin. Run `flashfold <command> --help` for every option.
+
+`flashfold report` reads your Claude Code transcripts (`~/.claude/projects` by default) and finds every compaction: how long you waited, how much context the summary re-read, and the paths, file names and code names the agent needed afterwards. It shows how many of those Claude's summary kept, and how many flashfold's digest of the same history, at the same size, would have kept. On the public transcripts in the benchmark it reads:
+
+```text
+flashfold report: 204 compaction(s) in 156 of 15602 transcript file(s) under .../agentic_coding_lab
+
+  Waiting on compaction      4.1 h in total, 69 s median each
+  Context summarized         34,233,681 tokens read again to write the summaries
+  Triggered                  204 auto
+  Names needed again after   251 (paths, file names and code names seen before the compaction)
+    kept by Claude's summary 33%
+    kept by flashfold        75% at the same size, in 83 ms median
+```
+
+Nothing leaves your machine. Add `--json` for the numbers alone.
 
 ## Configuration
 
@@ -411,6 +456,7 @@ Full method, data sources and how to reproduce: [docs/benchmarks.md](https://git
 | LangChain and OpenAI Agents adapters | ✅ | ❌ | varies | varies |
 | Command line tool | ✅ | ❌ | ❌ | ❌ |
 | MCP server for past Claude Code sessions | ✅ | ❌ | ❌ | ❌ |
+| Proxy that folds any agent's requests | ✅ | ❌ | ❌ | ❌ |
 
 ## FAQ
 
@@ -462,7 +508,7 @@ No. flashfold runs locally, makes no network calls and has no dependencies. Only
 - [ ] Publish live question-and-answer results from `bench/live.py`
 - [ ] Add more varied public sessions to the benchmark
 - [ ] Keep more URLs
-- [ ] Hook into Claude Code's own compaction
+- [x] Replace Claude Code's own compaction (`flashfold proxy`)
 
 Ideas and requests are welcome in [issues](https://github.com/harish-nair-ai/flashfold/issues).
 

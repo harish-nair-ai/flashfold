@@ -8,6 +8,8 @@
     flashfold store recall runs.db my-session --query "token"
     flashfold store list runs.db
     flashfold mcp                                               (an MCP server for Claude Code)
+    flashfold proxy --window 200000                              (fold every request on its way to the API)
+    flashfold report                                            (what Claude Code's compaction cost you)
 
 A history is a JSON list of messages (Anthropic, OpenAI chat or Responses
 format), a JSON lines file of messages, or a Claude Code transcript (.jsonl).
@@ -134,6 +136,22 @@ def _cmd_mcp(a: argparse.Namespace) -> None:
     serve(sessions=Sessions(root=Path(a.projects).expanduser() if a.projects else None, db=Path(a.db).expanduser() if a.db else None))
 
 
+def _cmd_proxy(a: argparse.Namespace) -> None:
+    from .proxy import serve
+
+    serve(window=int(a.window), upstream=a.upstream, host=a.host, port=a.port,
+          recall_tool="" if a.no_recall else a.recall_tool, db=a.db)
+
+
+def _cmd_report(a: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    from .report import build_report, render, to_json
+
+    rep = build_report(Path(a.path).expanduser() if a.path else None)
+    print(to_json(rep) if a.json else render(rep))
+
+
 def _cmd_store(a: argparse.Namespace) -> None:
     with Store(a.db) as s:
         if a.action == "save":
@@ -205,6 +223,21 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--projects", help="the Claude Code projects folder (default ~/.claude/projects)")
     m.add_argument("--db", help="where to keep the index (default ~/.cache/flashfold/claude-code.db)")
     m.set_defaults(fn=_cmd_mcp)
+
+    p = sub.add_parser("proxy", help="a local proxy that folds every request on its way to the model API")
+    p.add_argument("--window", type=float, default=200_000, help="fold for this many tokens of context (default 200000)")
+    p.add_argument("--upstream", default="https://api.anthropic.com", help="where requests go next (default https://api.anthropic.com)")
+    p.add_argument("--port", type=int, default=8788, help="port to listen on (default 8788)")
+    p.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1, this machine only)")
+    p.add_argument("--recall-tool", default="mcp__flashfold__recall", help="the recall tool the digest names (default: the flashfold MCP server's)")
+    p.add_argument("--no-recall", action="store_true", help="save nothing and leave recall refs out of the digest")
+    p.add_argument("--db", help="where folded conversations are saved for recall (default: the flashfold mcp index)")
+    p.set_defaults(fn=_cmd_proxy)
+
+    rp = sub.add_parser("report", help="what Claude Code's own compaction cost you, read from your transcripts")
+    rp.add_argument("path", nargs="?", help="a transcript or a folder of them (default ~/.claude/projects)")
+    rp.add_argument("--json", action="store_true", help="print the numbers as JSON")
+    rp.set_defaults(fn=_cmd_report)
     return ap
 
 

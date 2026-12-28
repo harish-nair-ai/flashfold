@@ -5,6 +5,8 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- `flashfold proxy`: a local proxy that folds every request on its way to the model API, so Claude Code (through `ANTHROPIC_BASE_URL`) or any agent never needs to compact. Headers, logins and response streams pass through untouched, the newest turn is sent word for word, folded conversations are saved for the MCP server's `recall`, and each reply's usage corrects the token estimate.
+- `flashfold report`: reads your Claude Code transcripts and shows the time and tokens compaction took, and how many of the names the agent needed afterwards Claude's summary kept against flashfold's digest at the same size.
 - `bench/live.py` has an `llm_recall` arm: the model's own summary with the same `recall` tool over the same archive, so the recall arm's lead can be split between the digest and the lookups.
 
 ### Documentation
