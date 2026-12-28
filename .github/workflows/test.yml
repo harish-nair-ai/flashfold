@@ -24,7 +24,8 @@ jobs:
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         include:
           - { os: windows-latest, python: "3.13" }
-          - { os: macos-latest, python: "3.13" }
+        # macOS runs in macos.yml instead: GitHub often had no macOS machine for 15 minutes and
+        # cancelled the job, which turned main red and could stop a release.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

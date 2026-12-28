@@ -1,0 +1,27 @@
+name: macos
+# The tests on macOS, kept out of the test and publish workflows. GitHub's macOS machines are
+# sometimes not handed out for 15 minutes, and a job left waiting that long is cancelled; here
+# that only marks this workflow, never a pull request's checks, main's test run or a release.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"  # Mondays, 03:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: test (3.13, macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev,langchain,openai-agents]"
+      - run: pytest -q
