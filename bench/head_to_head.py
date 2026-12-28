@@ -54,6 +54,7 @@ class Client:
             return path.read_text(encoding="utf-8")
         argv = ["claude", "-p", "--model", model, "--system-prompt", system, "--tools", "", "--setting-sources", "project",
                 "--strict-mcp-config", "--no-session-persistence", "--output-format", "json"]
+        d: Any = None
         for _ in range(4):
             r = subprocess.run(argv, input=user.encode("utf-8", "replace"), capture_output=True, cwd=self.empty, timeout=300)
             try:
@@ -64,7 +65,7 @@ class Client:
             if not d.get("is_error") and d.get("result"):
                 path.write_text(d["result"], encoding="utf-8")
                 return d["result"]
-        raise RuntimeError("claude gave no reply")
+        raise RuntimeError(f"claude gave no reply: {str(d and d.get('result'))[:200]}")
 
 
 def hook_message(row: Dict[str, Any]) -> Dict[str, Any]:
