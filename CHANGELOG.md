@@ -5,7 +5,13 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- A Claude Code plugin. `/plugin install flashfold --marketplace harish-nair-ai/flashfold` replaces Claude Code's own compaction with a flashfold digest, in a fraction of a second and with no model call, and brings the `recall` tools with it. See [claude-code/README.md](claude-code/README.md).
+- `flashfold claude-compact`, the command the plugin runs.
 - `bench/live.py` has an `llm_recall` arm: the model's own summary with the same `recall` tool over the same archive, so the recall arm's lead can be split between the digest and the lookups.
+
+### Fixed
+- Claude Code transcripts: messages that Claude Code writes a second time after a compaction, and a digest a plugin put there, are no longer read as new messages.
+- `flashfold mcp` finds sessions when `CLAUDE_CONFIG_DIR` points somewhere other than `~/.claude`.
 
 ### Documentation
 - The README says what `recall` adds (answers right 89% of the time with it, 47% from the digest alone), that `tail_share` is a minimum, how long blocks in the kept messages are clipped (`tail_block_chars`), and that `compact` counts about 4 characters per token. The launch video and preview show the current held-out result, 81.4%.

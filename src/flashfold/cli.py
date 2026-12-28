@@ -8,6 +8,7 @@
     flashfold store recall runs.db my-session --query "token"
     flashfold store list runs.db
     flashfold mcp                                               (an MCP server for Claude Code)
+    flashfold claude-compact --transcript session.jsonl < ask.json   (what the Claude Code plugin runs)
 
 A history is a JSON list of messages (Anthropic, OpenAI chat or Responses
 format), a JSON lines file of messages, or a Claude Code transcript (.jsonl).
@@ -134,6 +135,19 @@ def _cmd_mcp(a: argparse.Namespace) -> None:
     serve(sessions=Sessions(root=Path(a.projects).expanduser() if a.projects else None, db=Path(a.db).expanduser() if a.db else None))
 
 
+def _cmd_claude_compact(a: argparse.Namespace) -> None:
+    from .claude_plugin import answer
+
+    print(json.dumps(answer(sys.stdin.buffer.read(), a.transcript, budget=a.budget, session=a.session)))
+
+
+def _budget(text: str) -> float:
+    n = float(text)
+    if not 0 <= n < float("inf"):
+        raise ValueError(text)
+    return n
+
+
 def _cmd_store(a: argparse.Namespace) -> None:
     with Store(a.db) as s:
         if a.action == "save":
@@ -205,6 +219,12 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--projects", help="the Claude Code projects folder (default ~/.claude/projects)")
     m.add_argument("--db", help="where to keep the index (default ~/.cache/flashfold/claude-code.db)")
     m.set_defaults(fn=_cmd_mcp)
+
+    p = sub.add_parser("claude-compact", help="compact a live Claude Code session for the plugin's hook (JSON on stdin and stdout)")
+    p.add_argument("--transcript", required=True, help="the session's .jsonl file")
+    p.add_argument("--budget", type=_budget, default=40000, help="target size in tokens (default 40000)")
+    p.add_argument("--session", help="the session id recall is told to use (default: taken from the file's path)")
+    p.set_defaults(fn=_cmd_claude_compact)
     return ap
 
 

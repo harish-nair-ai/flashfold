@@ -99,7 +99,8 @@ _TOOLS: List[Dict[str, Any]] = [
 
 
 def _default_root() -> Path:
-    return Path(os.environ.get("FLASHFOLD_CLAUDE_PROJECTS", Path.home() / ".claude" / "projects")).expanduser()
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude")
+    return Path(os.environ.get("FLASHFOLD_CLAUDE_PROJECTS", Path(config) / "projects")).expanduser()
 
 
 def _default_db() -> Path:
