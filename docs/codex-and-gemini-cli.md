@@ -14,9 +14,17 @@ Gemini CLI:
 gemini mcp add -s user flashfold uvx flashfold mcp --agent gemini
 ```
 
+Google has stopped personal Google logins from working in Gemini CLI, so it needs an API key or a company account.
+
 These need [uv](https://docs.astral.sh/uv/). If you installed flashfold with pip, leave out `uvx`.
 
 The model gets four tools: `search_sessions`, `list_sessions`, `session_digest` and `recall`. You can also ask for them, for example "search my past sessions for how we fixed the migration error".
+
+Some models don't think to look. If yours says it doesn't know, add this line to your `AGENTS.md` (Codex) or `GEMINI.md` (Gemini CLI):
+
+```
+If you need a detail from earlier work that you no longer have, such as an exact output, number or name, look it up with the flashfold MCP server before you rerun anything or say you do not know.
+```
 
 Both apps still write their own summary when they compact, because neither lets a plugin replace it. For Claude Code, Pi and OpenCode, flashfold does replace it.
 
@@ -33,4 +41,15 @@ I made up a session of 126 steps, had Codex 0.180.0 and Gemini CLI 0.74.1 compac
 
 The one Gemini CLI got right by itself was still in the messages it keeps.
 
-Claude Sonnet was the model behind both apps, and it wrote the summary they both used. I haven't tested GPT or Gemini models, which may look things up less often. It's one small session on macOS, each question was asked once, and I picked the six details because the summary lacked them, so this shows that the lookup works, not how much a summary usually loses.
+Claude Sonnet was the model behind both apps, and it wrote the summary they both used.
+
+I then gave two Gemini models the same summary and asked for the six missing details. They ran in Google's Antigravity CLI 1.6.4, with flashfold reading the Gemini CLI session. flashfold can't read Antigravity's own sessions.
+
+| Missing details found | Without flashfold | With flashfold | With flashfold and the line above |
+|---|---|---|---|
+| Gemini Helium (medium) | 0 of 6 | 18 of 18 | not run |
+| Gemini Hydrogen (medium) | 0 of 6 | 6 of 18 | 12 of 12 |
+
+Each question was asked three times with flashfold, twice with the added line and once without flashfold. Whenever Hydrogen missed, it had never tried flashfold. In this test the line was in `AGENTS.md`.
+
+I haven't tested GPT models. This is one small session on macOS, and I picked the six details because the summary lacked them, so it shows that the lookup works, not how much a summary usually loses.
