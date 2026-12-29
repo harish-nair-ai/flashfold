@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flashfold"
-version = "0.5.0"
+version = "0.6.0"
 description = "Compact long AI agent conversations in milliseconds, without calling a model."
 readme = "README.md"
 requires-python = ">=3.10"

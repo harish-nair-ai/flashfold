@@ -22,4 +22,15 @@ Both apps still write their own summary when they compact, because neither lets 
 
 It reads `~/.codex/sessions`, `~/.codex/archived_sessions` and `~/.gemini/tmp`, and never changes them. The index is in `~/.cache/flashfold` and only your user can open it. flashfold makes no network calls. What a tool returns goes to your model provider, like the output of any other tool. Sub-agent sessions are left out. Codex sessions compressed as `.zst` need Python 3.14 or the `zstandard` package.
 
-Tried with Codex 0.180.0 and Gemini CLI 0.74.1 on macOS, with a scripted stand-in for the model. I haven't measured how often GPT or Gemini models look something up unprompted.
+## Tested in the real apps
+
+I made up a session of 126 steps, had Codex 0.180.0 and Gemini CLI 0.74.1 compact it, and then asked 12 questions with and without flashfold. The summary answered six of them. The other six were small details it had left out, such as how many tests passed in one run. No question mentioned flashfold or past sessions.
+
+| Right answers | Codex | Codex with flashfold | Gemini CLI | Gemini CLI with flashfold |
+|---|---|---|---|---|
+| Details left out of the summary | 0 of 6 | 6 of 6 | 1 of 6 | 6 of 6 |
+| Details in the summary | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 |
+
+The one Gemini CLI got right by itself was still in the messages it keeps.
+
+Claude Sonnet was the model behind both apps, and it wrote the summary they both used. I haven't tested GPT or Gemini models, which may look things up less often. It's one small session on macOS, each question was asked once, and I picked the six details because the summary lacked them, so this shows that the lookup works, not how much a summary usually loses.

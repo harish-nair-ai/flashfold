@@ -4,6 +4,8 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 - `flashfold mcp --agent codex` and `--agent gemini` let Codex and Gemini CLI search and read back their own sessions, including what came before a compaction. See [docs/codex-and-gemini-cli.md](docs/codex-and-gemini-cli.md).
 
@@ -110,7 +112,9 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.1.3...v0.2.0
