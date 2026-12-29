@@ -36,6 +36,30 @@ def test_messages_that_are_not_dicts_do_not_crash():
     assert r.messages
 
 
+@pytest.mark.parametrize("kind", [["a", "list"], {"a": "dict"}, 5, None])
+@pytest.mark.parametrize("fmt", ["anthropic", "openai", "responses"])
+def test_a_tool_result_part_with_an_odd_type_does_not_crash(fmt, kind):
+    parts = [{"type": "text", "text": "port 8443"}, {"type": kind, "text": "odd part"}]
+    args = {"file_path": "notes.txt"}
+    call = {
+        "anthropic": [
+            {"role": "assistant", "content": [{"type": "tool_use", "id": "c", "name": "Read", "input": args}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c", "content": parts}]},
+        ],
+        "openai": [
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "c", "type": "function", "function": {"name": "Read", "arguments": json.dumps(args)}}]},
+            {"role": "tool", "tool_call_id": "c", "content": parts},
+        ],
+        "responses": [
+            {"type": "function_call", "call_id": "c", "name": "Read", "arguments": json.dumps(args)},
+            {"type": "function_call_output", "call_id": "c", "output": parts},
+        ],
+    }[fmt]
+    talk = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"Message {i} about the parser. " * 20} for i in range(20)]
+    r = compact([{"role": "user", "content": "Read the notes"}, *call, *talk], budget=500, force=True, format=fmt)
+    assert r.messages and "port 8443" in recall(r.archive, {"ref": "m2"})
+
+
 def test_emoji_and_lone_surrogates_survive():
     h = agent_history(20)
     h.insert(3, {"role": "user", "content": "deploy 🚀🚀 to prod \ud800 now; café naïve 日本語 file données/été.py"})

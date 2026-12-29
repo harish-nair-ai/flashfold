@@ -4,6 +4,12 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- `flashfold mcp --agent codex` and `--agent gemini` let Codex and Gemini CLI search and read back their own sessions, including what came before a compaction. See [docs/codex-and-gemini-cli.md](docs/codex-and-gemini-cli.md).
+
+### Fixed
+- `compact` no longer fails on a tool result with a part whose `type` is a list or an object.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added
