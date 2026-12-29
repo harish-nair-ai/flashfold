@@ -78,10 +78,11 @@ class Server:
         return set(re.findall(r"^- session (\S+) \[m", self.tool("search_sessions", query=query, limit=30, **arguments), re.M))
 
     def history(self, sid):
-        """Every message of a session, as recall gives it."""
+        """Every message of a session, as recall gives it, without the outputs it adds to a call from later messages."""
         n = int(re.search(r"(\d+) messages?\b", self.sessions()[sid]).group(1))
         assert "no message" in self.tool("recall", session=sid, ref=f"m{n}")
-        return "\n".join(self.tool("recall", session=sid, ref=f"m{i}", maxChars=10**6) for i in range(n))
+        whole = (self.tool("recall", session=sid, ref=f"m{i}", maxChars=10**6) for i in range(n))
+        return "\n".join(re.split(rf"\n(?=\[m(?!{i}\.)\d+\.\d+\] result)", text)[0] for i, text in enumerate(whole))
 
     def asked(self, sid):
         """What a digest says the user asked: the USER lines and their continuations."""

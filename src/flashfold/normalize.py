@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from ._js import UNDEF, is_obj, jre, js_number, nullish, okeys, parse_json, stringify, to_plain, trim, trim_start
 from ._scan import strip_tagged
+from .lookups import answers_lookup, is_lookup
 from .types import Block, Msg
 
 CALL_TYPES = frozenset(["tool_use", "server_tool_use", "mcp_tool_use"])
@@ -620,6 +621,7 @@ def normalize(messages: Sequence[Any], fmt: str, full: bool = False) -> List[Msg
                     )
         for b in msg.blocks:
             if b.kind == "call":
+                b.lookup = is_lookup(b, m.get("namespace") if is_obj(m) else None)
                 if b.id:
                     calls[b.id] = b
             elif b.kind == "result":
@@ -628,6 +630,7 @@ def normalize(messages: Sequence[Any], fmt: str, full: bool = False) -> List[Msg
                     if b.name is None:
                         b.name = c.name
                     b.input = c.input
+                    c.lookup = b.lookup = c.lookup or answers_lookup(c, b.text)
                 if b.error is None:
                     b.error = looks_like_error(b.text) if fmt in ("openai", "responses") else False
                 if b.error is not True:

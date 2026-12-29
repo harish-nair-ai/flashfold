@@ -254,11 +254,11 @@ class Sessions:
         """What the server says about itself when a client connects."""
         text = f"Search and read past {self.app} sessions on this machine."
         if self.agent:
-            # Codex shows the model this text alone until it looks for the tools.
-            text += (
-                " This session is among them, usually first in list_sessions, so messages from before a compaction "
-                "can still be read here word for word. When something said, read or run earlier is missing from the "
-                "conversation, use search_sessions and recall before asking the user again or redoing the work."
+            # Codex shows the model this text alone until it looks for the tools, and only its first 250 characters.
+            text = (
+                "If a detail from earlier is missing here (command output, file text, a number, a name), look it up with "
+                "these tools before you say you don't know, ask, or redo it. They hold this whole session, from before "
+                f"compaction, and past {self.app} sessions."
             )
         return text
 

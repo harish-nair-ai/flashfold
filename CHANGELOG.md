@@ -4,6 +4,16 @@ All notable changes to flashfold are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-29
+
+### Changed
+- `recall` with the ref of a tool call also returns that call's output, within the same size limit. Before, it gave only the call, and the model had to find the output itself.
+- Searches put flashfold's own earlier lookups after everything else. They repeat the query, so in a session that had been searched before they came first. An index written by an older version is updated the first time it is opened.
+- The MCP server's instructions for Codex and Gemini CLI fit in the 250 characters Codex shows the model. Before, the end of them was cut off, and that is the part that says when to look something up.
+
+### Documentation
+- Results with GPT in Codex: it found 1 of 6 details its own summary had lost with 0.6.0, and 18 of 18 over three rounds with this version. See [docs/codex-and-gemini-cli.md](docs/codex-and-gemini-cli.md).
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
@@ -112,7 +122,8 @@ First release.
 - Claude Code transcript reading.
 - A reproducible benchmark on public transcripts, and a verification suite against the TypeScript original.
 
-[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/harish-nair-ai/flashfold/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/harish-nair-ai/flashfold/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/harish-nair-ai/flashfold/compare/v0.3.0...v0.4.0

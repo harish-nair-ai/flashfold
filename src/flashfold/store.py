@@ -58,6 +58,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS blocks USING fts5(
 );
 """
 
+#: Ends the label of a block that is one of flashfold's own lookups. A search puts these after everything else.
+_LOOKUP = " (flashfold lookup)"
+
 _TERM = re.compile(r"\w+", re.UNICODE)
 
 
@@ -128,9 +131,25 @@ class Store:
                 if statement.strip():
                     self._db.execute(statement)
             self._db.execute("INSERT OR IGNORE INTO meta VALUES ('schema', ?)", (str(SCHEMA_VERSION),))
+            if self._db.execute("INSERT OR IGNORE INTO meta VALUES ('lookups', '1')").rowcount:
+                self._mark_lookups()
         version = self._db.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0]
         if int(version) > SCHEMA_VERSION:
             raise RuntimeError(f"flashfold: {self.path} was written by a newer version (schema {version})")
+
+    def _mark_lookups(self) -> None:
+        """Label the lookups in a file written before 0.6.1. Runs once for each file."""
+        marked = {}
+        for sid, fmt in self._db.execute("SELECT id, format FROM sessions").fetchall():
+            bodies = self._db.execute("SELECT body FROM messages WHERE session=? ORDER BY idx", (sid,)).fetchall()
+            for _body_text, name, _sid, ref in self._blocks(sid, [_load(b[0]) for b in bodies], fmt, 0):
+                if name.endswith(_LOOKUP):
+                    marked[sid, ref] = name
+        if marked:
+            rows = self._db.execute("SELECT rowid, session, ref FROM blocks").fetchall()
+            self._db.executemany(
+                "UPDATE blocks SET label=? WHERE rowid=?", [(marked[s, r], i) for i, s, r in rows if (s, r) in marked]
+            )
 
     @contextmanager
     def _writing(self) -> Iterator[None]:
@@ -233,7 +252,7 @@ class Store:
                 continue
             for bi, b in enumerate(m.blocks):
                 if b.text:
-                    yield (_text(b.text), _text(label(m, b)), session, f"m{m.index}.{bi}")
+                    yield (_text(b.text), _text(label(m, b)) + (_LOOKUP if b.lookup else ""), session, f"m{m.index}.{bi}")
 
     def _drop(self, session: str) -> None:
         self._db.execute("DELETE FROM messages WHERE session=?", (session,))
@@ -277,7 +296,7 @@ class Store:
         """Blocks that match ``query``, best first, across every session (or the one or the several named).
 
         Any word of the query may match; blocks matching more of them, and rarer
-        ones, rank higher (SQLite's BM25).
+        ones, rank higher (SQLite's BM25). flashfold's own earlier lookups come last.
         """
         terms = [t for t in _TERM.findall(_text(query or "")) if t]
         if not terms:
@@ -291,7 +310,8 @@ class Store:
         if session is not None:
             sql += " AND session IN (SELECT value FROM json_each(?))"
             args.append(json.dumps([session] if isinstance(session, str) else list(session)))
-        sql += " ORDER BY bm25(blocks) LIMIT ?"
+        sql += " ORDER BY label LIKE ?, bm25(blocks) LIMIT ?"
+        args.append("%" + _LOOKUP)
         args.append(max(1, int(limit)))
         with self._lock:
             rows = self._db.execute(sql, args).fetchall()

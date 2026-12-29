@@ -41,15 +41,29 @@ I made up a session of 126 steps, had Codex 0.180.0 and Gemini CLI 0.74.1 compac
 
 The one Gemini CLI got right by itself was still in the messages it keeps.
 
-Claude Sonnet was the model behind both apps, and it wrote the summary they both used.
+Claude Sonnet was the model behind both apps, and it wrote the summary they both used. That was with 0.6.0. With 0.6.1 it found all six details again in each app.
 
-I then gave two Gemini models the same summary and asked for the six missing details. They ran in Google's Antigravity CLI 1.6.4, with flashfold reading the Gemini CLI session. flashfold can't read Antigravity's own sessions.
+### GPT in Codex
 
-| Missing details found | Without flashfold | With flashfold | With flashfold and the line above |
-|---|---|---|---|
-| Gemini Helium (medium) | 0 of 6 | 18 of 18 | not run |
-| Gemini Hydrogen (medium) | 0 of 6 | 6 of 18 | 12 of 12 |
+I had GPT-6 Luna compact the same session in Codex and asked for the same six details. Its summary had none of them.
 
-Each question was asked three times with flashfold, twice with the added line and once without flashfold. Whenever Hydrogen missed, it had never tried flashfold. In this test the line was in `AGENTS.md`.
+| | Missing details found |
+|---|---|
+| Codex by itself | 0 of 6 |
+| With flashfold 0.6.0 | 1 of 6 |
+| With flashfold 0.6.1 | 18 of 18, over three rounds |
 
-I haven't tested GPT models. This is one small session on macOS, and I picked the six details because the summary lacked them, so it shows that the lookup works, not how much a summary usually loses.
+With 0.6.0 GPT usually didn't look, because Codex had cut off the sentence that says when to. When it did look, it could find a command and miss its output. 0.6.1 fixes both.
+
+### Gemini
+
+I gave two Gemini models Claude's summary and asked for the six details. They ran in Google's Antigravity CLI 1.6.4, with flashfold reading the Gemini CLI session. flashfold can't read Antigravity's own sessions.
+
+| Missing details found | Without flashfold | With 0.6.0 | With 0.6.1 | With 0.6.0 and the line above |
+|---|---|---|---|---|
+| Gemini Helium (medium) | 0 of 6 | 18 of 18 | 12 of 12 | not run |
+| Gemini Hydrogen (medium) | 0 of 6 | 6 of 18 | 7 of 12 | 12 of 12 |
+
+Whenever Hydrogen missed, it had never tried flashfold, so add the line if you use it. In this test the line was in `AGENTS.md`.
+
+This is one small session on macOS, and I picked the six details because the summary lacked them. It shows that the lookup works, not how much a summary usually loses.
