@@ -17,7 +17,7 @@ SECTION_NAMES = ("timeline", "files", "commands", "web", "errors", "state", "nam
 class Block:
     """One piece of a message, normalised across wire formats."""
 
-    __slots__ = ("kind", "text", "name", "input", "id", "error")
+    __slots__ = ("kind", "text", "name", "input", "id", "error", "lookup")
 
     def __init__(
         self,
@@ -34,6 +34,8 @@ class Block:
         self.input = input
         self.id = id
         self.error = error
+        #: A call of flashfold's own tools or its reply, which repeats what stands elsewhere.
+        self.lookup = False
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"Block({self.kind!r}, {self.text[:40]!r}, name={self.name!r})"

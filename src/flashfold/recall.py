@@ -7,7 +7,7 @@ from ._jsmath import js_log
 import math
 import re
 from itertools import islice
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ._js import deep_plain, jre, trim
 from .normalize import default_human_text, normalize
@@ -18,11 +18,12 @@ from .types import Archive, Block, Msg
 
 
 class View:
-    __slots__ = ("msgs", "turns", "key")
+    __slots__ = ("msgs", "turns", "outputs", "key")
 
     def __init__(self, msgs: List[Msg], key: Any) -> None:
         self.msgs = msgs
         self.turns: Optional[List[Turn]] = None
+        self.outputs: Optional[Dict[Tuple[int, int], List[_Piece]]] = None
         self.key = key
 
 
@@ -85,6 +86,28 @@ def _render_pieces(title: str, pieces: Sequence[_Piece], max_chars: int) -> str:
     for p, h, cap in zip(shown, heads, caps):
         out.append(h + clip(p.b.text, cap, f"m{p.mi}.{p.bi}"))
     return "\n".join(out)
+
+
+def _outputs(v: View, mi: int, bi: int) -> "List[_Piece]":
+    """What the call in this block returned. Ids can repeat, so an output belongs to the latest call before it."""
+    if v.outputs is None:
+        v.outputs = {}
+        calls: Dict[str, Tuple[int, int]] = {}
+        unnamed: List[Tuple[int, int]] = []  # calls of the message before that have no id, as in OpenAI's older format
+        for m in v.msgs:
+            fresh = []
+            for i, b in enumerate(m.blocks):
+                if b.kind == "call":
+                    if b.id:
+                        calls[b.id] = (m.index, i)
+                    else:
+                        fresh.append((m.index, i))
+                elif b.kind == "result":
+                    at = calls.get(b.id) if b.id else unnamed[0] if len(unnamed) == 1 else None
+                    if at is not None:
+                        v.outputs.setdefault(at, []).append(_Piece(m.index, i, m, b))
+            unnamed = fresh
+    return v.outputs.get((mi, bi), [])
 
 
 NEAR = 300
@@ -251,8 +274,11 @@ def _different(v: View, hits: Sequence[tuple], most: int) -> List[tuple]:
     return list(top.values())
 
 
-def _search(v: View, query: str, max_chars: int) -> str:
-    """The places in the archive where the query's rare words stand closest together."""
+def _search(v: View, query: str, max_chars: int, lookups: bool = False) -> str:
+    """The places in the archive where the query's rare words stand closest together.
+
+    flashfold's own earlier lookups repeat the query and quote other blocks, so they are searched only when nothing else matches.
+    """
     q = trim(query.lower())
     asked = _words(q)
     if not asked:
@@ -272,7 +298,7 @@ def _search(v: View, query: str, max_chars: int) -> str:
     df = [0] * len(terms)
     for m in v.msgs[head:]:
         for bi, b in enumerate(m.blocks):
-            if not b.text or b.kind == "thinking" or (b.kind == "text" and is_digest(b.text)):
+            if not b.text or b.lookup is not lookups or b.kind == "thinking" or (b.kind == "text" and is_digest(b.text)):
                 continue
             lower = b.text.lower()
             at: List[tuple] = []
@@ -297,7 +323,7 @@ def _search(v: View, query: str, max_chars: int) -> str:
                 at.sort()
                 found.append((m.index, bi, lower, at))
     if not found:
-        return f'Nothing in the archive matches "{query}".'
+        return f'Nothing in the archive matches "{query}".' if lookups else _search(v, query, max_chars, True)
     total = len(found)
     idf = [js_log(1 + total / d) if d else 0.0 for d in df]
     at_root = {r: ti for ti, r in enumerate(terms)}
@@ -361,6 +387,8 @@ def _search(v: View, query: str, max_chars: int) -> str:
     return "\n".join(out)
 
 
+#: Characters a block's output may take for its headings, on top of the limit for the text.
+OUTPUT_HEAD = 80
 _REF = jre(r"^\[?\s*([tm])(\d+)(?:\.(\d+))?\s*\]?$", "i")
 
 
@@ -452,15 +480,22 @@ def recall(
         if m is None:
             return f"There is no message m{a}. The archive has {len(v.msgs)} messages."
         if mm.group(3) is None:
-            return _render_pieces(f"[m{a}] {m.role}", [_Piece(a, bi, m, b) for bi, b in enumerate(m.blocks)], max_c)
+            pieces = [_Piece(a, bi, m, b) for bi, b in enumerate(m.blocks)]
+            if profile != "foldback":
+                pieces += [p for bi in range(len(m.blocks)) for p in _outputs(v, a, bi) if p.mi != a]
+            return _render_pieces(f"[m{a}] {m.role}", pieces, max_c)
         bi = int(mm.group(3))
         b = m.blocks[bi] if bi < len(m.blocks) else None
         if b is None:
             return f"Message m{a} has no block {bi}. It has {len(m.blocks)}."
-        end = min(len(b.text), off + max_c)
+        outs = [p for p in _outputs(v, a, bi) if p.b.text] if profile != "foldback" and off == 0 else []
+        # A long call leaves room for its output, and the other way round.
+        room = share_out([len(b.text), sum(len(p.b.text) for p in outs)], [1, 1], max_c, 0)[0] if outs else max_c
+        end = min(len(b.text), off + room)
         part = f", showing {off}-{end}" if off > 0 or end < len(b.text) else ""
         nxt = f". For the rest, ask again with offset {end}" if end < len(b.text) else ""
-        return f"[m{a}.{bi}] {label(m, b)}, {len(b.text)} chars{part}{nxt}\n{b.text[off:end]}"
+        shown = f"[m{a}.{bi}] {label(m, b)}, {len(b.text)} chars{part}{nxt}\n{b.text[off:end]}"
+        return f"{shown}\n\n{_render_pieces('Its output:', outs, max_c - end + OUTPUT_HEAD)}" if outs else shown
 
     qy = req.get("query")
     if isinstance(qy, str) and len(trim(qy)) > 0:
